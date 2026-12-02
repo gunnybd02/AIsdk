@@ -26,7 +26,7 @@ def pytest_collection_modifyitems(config, items):
         return
     skip = pytest.mark.skip(reason="live test: set AISDK_LIVE=1 to call a real model (it costs a little money)")
     for item in items:
-        if "live" in item.keywords:
+        if item.get_closest_marker("live") is not None:  # not item.keywords: it also holds the folder's name, "live"
             item.add_marker(skip)
 
 
