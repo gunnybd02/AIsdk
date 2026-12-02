@@ -47,6 +47,9 @@ class ModelResponse(Frozen):
     stop_reason: StopReason = "end_turn"
     usage: Usage = Field(default_factory=Usage)
     raw_id: Optional[str] = None
+    extra: dict[str, Any] = Field(default_factory=dict)
+    """Data the provider returned that must travel with the answer: it is copied into the assistant message (see
+    ``Message.extra``). ``served_by`` names who answered when the provider routes between several."""
 
     @property
     def text(self) -> str:

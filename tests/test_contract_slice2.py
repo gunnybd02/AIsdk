@@ -10,14 +10,16 @@ from aisdk.contract import (
     ToolSearchConfig, export_schemas,
 )
 
-# Short hashes of the JSON Schema of the types of slice 1 that this slice does not touch (taken at the end of slice 1).
+# Short hashes of the JSON Schema of the types of slice 1 that no later slice changed (taken at the end of slice 1). Message,
+# ModelRequest, ModelResponse and StreamChunk are not here: slice 5 added an optional ``extra`` to the first and third, and the
+# other two embed them. ``tests/test_contract_slice5.py`` checks that growth is only additive.
 SLICE1_HASHES = {
     "Budget": "dcc1a8f9e7511152", "BudgetExceeded": "780f8a06d515e36c", "CacheConfig": "65b3398369a358df",
-    "Message": "c2f12fb4b0071334", "ModelFallback": "5c1bc4fa2d426c2d", "ModelRequest": "87a35c636cf014e6",
-    "ModelRequested": "629b1b9d351c31e8", "ModelResponded": "5a9c15f167ae48c3", "ModelResponse": "c6a2cb08a14b1f78",
+    "ModelFallback": "5c1bc4fa2d426c2d", 
+    "ModelRequested": "629b1b9d351c31e8", "ModelResponded": "5a9c15f167ae48c3", 
     "Part": "38483eca82352cd2", "Price": "2bb1c80391f66bdf", "RetryConfig": "61cb82b52a5fe63f",
     "Retrying": "72ef8c677e0a727b", "RunFinished": "d1aad65d7f1e9ab5", "RunStarted": "bcdb30af4b3a48f6",
-    "StreamChunk": "135fa45639fa09dc", "TextDelta": "ebcf0b8d0d0fe746", "TextPart": "c4d46b759cada05b",
+    "TextDelta": "ebcf0b8d0d0fe746", "TextPart": "c4d46b759cada05b",
     "ToolCallDelta": "3cf3a1b128b4ab2d", "ToolCallPart": "08dbfc0cedb611a2", "ToolRequested": "153a8b71793ce269",
     "ToolResultPart": "0e9fe3a151954a32", "ToolReturned": "7a6bc6ff400e199e", "ToolSpec": "68fb26d7bb5f7693",
     "Usage": "e73317c71fd09124",

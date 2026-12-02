@@ -1,5 +1,5 @@
 """Configuration of an agent: the part a developer writes in a file instead of in code."""
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import Field
 
@@ -150,3 +150,6 @@ class AgentConfig(Frozen):
     memory: MemoryConfig = Field(default_factory=MemoryConfig)
     instructions: InstructionsConfig = Field(default_factory=InstructionsConfig)
     durable: DurableConfig = Field(default_factory=DurableConfig)
+    provider_options: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    """Options for the provider adapters, by provider name: for ``openrouter``, ``only``/``order``/``allow_fallbacks`` to pin
+    which hosts serve the model, ``reasoning``, ``base_url``..."""

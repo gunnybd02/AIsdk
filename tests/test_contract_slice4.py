@@ -17,8 +17,7 @@ SLICE3_HASHES = {
     "SessionConfig": "d35703eff8bf7653", "ContextConfig": "8fc0ab3de363018e", "MemoryConfig": "f923d8374f2c60f5",
     "InstructionsConfig": "83bc06680daecb17", "SessionLoaded": "9985fc7e6ce069ab",
     "ContextCompacted": "6d1b7d21536a095e", "MemoryRecalled": "6d958e684ee62c07", "MemoryItem": "4c04a9e779b23344",
-    "Session": "bec43d79815eebbf",
-}
+}  # ``Session`` embeds ``Message``, which slice 5 grew with an optional field: see tests/test_contract_slice5.py
 NEW_MODELS = [DurableConfig, PendingApproval, RunCheckpoint, RunPaused, RunResumed]
 
 
