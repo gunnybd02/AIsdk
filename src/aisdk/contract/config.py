@@ -32,6 +32,49 @@ class RetryConfig(Frozen):
     timeout_s: Optional[float] = Field(default=60.0, gt=0)
 
 
+class PolicyRule(Frozen):
+    """One rule of the tool policy. ``tool`` is a name pattern (``*`` and ``?``); ``when`` maps an argument name to a
+    pattern its value must match (all must). The first rule that matches a call decides."""
+
+    tool: str = "*"
+    action: Literal["allow", "deny", "ask"]
+    when: dict[str, str] = Field(default_factory=dict)
+    reason: str = ""
+    name: Optional[str] = None
+
+
+class PolicyConfig(Frozen):
+    """Rules for tool calls, and what is done to their results.
+
+    ``default`` applies when no rule matches. ``redact`` adds regular expressions to the built-in secret patterns
+    (turned off by ``redact_builtin=False``). Results of tools matching ``untrusted`` are wrapped as untrusted content.
+    """
+
+    rules: tuple[PolicyRule, ...] = ()
+    default: Literal["allow", "deny", "ask"] = "allow"
+    approval_timeout_s: Optional[float] = Field(default=300.0, gt=0)
+    redact: tuple[str, ...] = ()
+    redact_builtin: bool = True
+    untrusted: tuple[str, ...] = ()
+
+
+class McpServerConfig(Frozen):
+    """An MCP server started as a child process and spoken to over stdio. Its tools are named ``<name>__<tool>``."""
+
+    name: str = Field(pattern=r"^[A-Za-z0-9_-]+$")
+    command: tuple[str, ...] = Field(min_length=1)
+    env: dict[str, str] = Field(default_factory=dict)
+    timeout_s: float = Field(default=30.0, gt=0)
+
+
+class ToolSearchConfig(Frozen):
+    """Send tool descriptions only when asked for: at first the model sees the ``pinned`` tools and ``tool_search``."""
+
+    enabled: bool = False
+    pinned: tuple[str, ...] = ()
+    max_results: int = Field(default=5, ge=1)
+
+
 class AgentConfig(Frozen):
     """Everything about an agent that fits in a file. Tools are named ``module:function``."""
 
@@ -45,3 +88,6 @@ class AgentConfig(Frozen):
     cache: CacheConfig = Field(default_factory=CacheConfig)
     retry: RetryConfig = Field(default_factory=RetryConfig)
     prices: dict[str, Price] = Field(default_factory=dict)
+    policy: PolicyConfig = Field(default_factory=PolicyConfig)
+    mcp: tuple[McpServerConfig, ...] = ()
+    tool_search: ToolSearchConfig = Field(default_factory=ToolSearchConfig)

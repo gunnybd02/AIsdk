@@ -8,10 +8,13 @@ from typing import Any
 from pydantic import BaseModel, TypeAdapter
 
 from aisdk.contract import errors
-from aisdk.contract.config import AgentConfig, Budget, CacheConfig, RetryConfig
+from aisdk.contract.config import (
+    AgentConfig, Budget, CacheConfig, McpServerConfig, PolicyConfig, PolicyRule, RetryConfig, ToolSearchConfig,
+)
 from aisdk.contract.events import (
-    BudgetExceeded, Event, EventBase, ModelFallback, ModelRequested, ModelResponded, Retrying, RunFinished,
-    RunResult, RunStarted, TextDelta, ToolCallDelta, ToolRequested, ToolReturned,
+    ApprovalDecided, ApprovalRequested, BudgetExceeded, Event, EventBase, ModelFallback, ModelRequested,
+    ModelResponded, PolicyDecided, Retrying, RunFinished, RunResult, RunStarted, TextDelta, ToolCallDelta,
+    ToolRequested, ToolReturned,
 )
 from aisdk.contract.messages import Frozen, Message, Part, TextPart, ToolCallPart, ToolResultPart
 from aisdk.contract.model import ModelRequest, ModelResponse, StopReason, StreamChunk, ToolSpec, split_model
@@ -22,13 +25,15 @@ __all__ = [
     "ModelFallback", "ModelRequested", "ModelResponded", "Retrying", "RunFinished", "RunResult", "RunStarted",
     "TextDelta", "ToolCallDelta", "ToolRequested", "ToolReturned", "Frozen", "Message", "Part", "TextPart",
     "ToolCallPart", "ToolResultPart", "ModelRequest", "ModelResponse", "StopReason", "StreamChunk", "ToolSpec",
-    "split_model", "Price", "Usage", "export_schemas",
+    "split_model", "Price", "Usage", "export_schemas", "ApprovalDecided", "ApprovalRequested", "PolicyDecided",
+    "McpServerConfig", "PolicyConfig", "PolicyRule", "ToolSearchConfig",
 ]
 
 _MODELS: tuple[type[BaseModel], ...] = (
     AgentConfig, Budget, CacheConfig, RetryConfig, Message, TextPart, ToolCallPart, ToolResultPart, ModelRequest,
     ModelResponse, StreamChunk, ToolSpec, Usage, Price, RunResult, RunStarted, ModelRequested, TextDelta,
     ToolCallDelta, ModelResponded, Retrying, ModelFallback, ToolRequested, ToolReturned, BudgetExceeded, RunFinished,
+    PolicyRule, PolicyConfig, McpServerConfig, ToolSearchConfig, PolicyDecided, ApprovalRequested, ApprovalDecided,
 )
 
 
