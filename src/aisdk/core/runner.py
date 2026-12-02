@@ -7,23 +7,29 @@ middleware that retries, a streamed piece of text, a tool that finishes) are col
 import asyncio
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, AsyncIterator, Awaitable, Callable, Mapping, Optional, Sequence
+from typing import Any, AsyncIterator, Awaitable, Callable, Literal, Mapping, Optional, Sequence
 
 from aisdk.contract.config import Budget
+from aisdk.contract.durable import PendingApproval, RunCheckpoint
 from aisdk.contract.errors import ConfigError, ServerError, ToolError
 from aisdk.contract.events import (
-    BudgetExceeded, Event, ModelRequested, ModelResponded, RunFinished, RunResult, RunStarted, TextDelta,
-    ToolCallDelta, ToolRequested, ToolReturned,
+    BudgetExceeded, Event, ModelRequested, ModelResponded, RunFinished, RunPaused, RunResult, RunResumed, RunStarted,
+    TextDelta, ToolCallDelta, ToolRequested, ToolReturned,
 )
 from aisdk.contract.messages import Message, TextPart, ToolCallPart, ToolResultPart
 from aisdk.contract.model import ModelRequest, ModelResponse, ToolSpec, split_model
+from aisdk.core.budget import check_budget
 from aisdk.core.cancel import CancelToken
 from aisdk.core.loop import (
-    CallModel, Cancelled, Failed, Finish, ModelReturned, RunState, RunTools, Start, ToolsReturned, step,
+    CallModel, Cancelled, Failed, Finish, ModelReturned, RunState, RunTools, Start, ToolsReturned, _last_assistant_text,
+    step,
 )
+from aisdk.core.pause import PauseRequested
 from aisdk.core.pipeline import Middleware, compose, emit, event_sink
+from aisdk.core.resume import plan_resume
 from aisdk.ports.clock import Clock
 from aisdk.ports.model import ModelProvider
+from aisdk.ports.runstore import RunStore
 from aisdk.ports.tools import Closable, Tool, ToolSelector
 from aisdk.ports.tracer import Tracer
 
@@ -81,6 +87,62 @@ class _Holder:
 
 
 @dataclass(frozen=True)
+class Durable:
+    """Makes a run durable: a checkpoint goes to ``store`` after every step and every tool result. ``checkpoint`` is set when
+    the run is resumed from one. ``unfinished`` is what to do with a tool call that began and left no result."""
+
+    store: RunStore
+    unfinished: Literal["fail", "rerun"] = "fail"
+    checkpoint: Optional[RunCheckpoint] = None
+    session_id: Optional[str] = None
+
+
+class _Journal:
+    """The checkpoint of one run as it is written: the state of the loop, and the tool calls of the batch in progress."""
+
+    def __init__(self, durable: Durable, run_id: str, clock: Clock, task: str) -> None:
+        self._store = durable.store
+        self._run_id = run_id
+        self._clock = clock
+        self._task = task
+        self._session_id = durable.session_id
+        self.version: Optional[int] = durable.checkpoint.version if durable.checkpoint is not None else None
+        self.snapshot = RunState()
+        self.done: dict[str, ToolResultPart] = {}
+        self.started: list[str] = []
+        self.pending: list[tuple[ToolCallPart, str]] = []
+        self._lock = asyncio.Lock()
+
+    def clear(self) -> None:
+        self.done, self.started, self.pending = {}, [], []
+
+    async def save(self, status: str = "running", *, stop: Optional[str] = None, text: str = "",
+                   error: Optional[str] = None) -> None:
+        async with self._lock:
+            state = self.snapshot
+            checkpoint = RunCheckpoint(
+                run_id=self._run_id, version=1, status=status, messages=state.messages,  # type: ignore[arg-type]
+                usage=state.usage, steps=state.steps, elapsed_s=max(0.0, self._clock.now() - state.started_at),
+                done_results=dict(self.done), started=tuple(self.started),
+                pending=tuple(PendingApproval(call=c, reason=r) for c, r in self.pending), task=self._task,
+                session_id=self._session_id, stop=stop, text=text, error=error)
+            self.version = (await self._store.save(checkpoint, self.version)).version
+
+    async def begin(self, call: ToolCallPart) -> None:
+        self.started.append(call.id)
+        await self.save()
+
+    async def returned(self, call: ToolCallPart, result: ToolResultPart) -> None:
+        self.started = [i for i in self.started if i != call.id]
+        self.done[call.id] = result
+        await self.save()
+
+    def paused(self, call: ToolCallPart, reason: str) -> None:
+        self.started = [i for i in self.started if i != call.id]
+        self.pending.append((call, reason))
+
+
+@dataclass(frozen=True)
 class RunSetup:
     """What one run adds to the agent's own setup.
 
@@ -93,6 +155,7 @@ class RunSetup:
     system_extra: tuple[TextPart, ...] = ()
     cache_key: Optional[str] = None
     on_done: Optional[Callable[[tuple[Message, ...]], Awaitable[Mapping[str, Any]]]] = None
+    durable: Optional[Durable] = None
 
 
 def _describe(error: BaseException) -> str:
@@ -142,6 +205,10 @@ class Runner:
         async for event in self._execute(tuple(task), cancel or CancelToken(), holder, setup or RunSetup()):
             events.append(event)
         finished = events[-1]
+        if isinstance(finished, RunPaused):
+            return RunResult(run_id=finished.run_id, stop="paused", text="", usage=holder.state.usage,
+                             steps=holder.state.steps, messages=holder.state.messages, events=tuple(events),
+                             pending=holder.extras.get("pending", ()))
         assert isinstance(finished, RunFinished)
         return RunResult(run_id=finished.run_id, stop=finished.stop, text=finished.text, usage=finished.usage,
                          steps=holder.state.steps, messages=holder.state.messages, events=tuple(events),
@@ -151,7 +218,9 @@ class Runner:
     # --- the run ---------------------------------------------------------------------------------------------------
     async def _execute(self, task: tuple[Message, ...], cancel: CancelToken, holder: _Holder,
                        setup: RunSetup) -> AsyncIterator[Event]:
-        run_id = uuid.uuid4().hex[:12]
+        durable = setup.durable
+        resuming = durable.checkpoint if durable is not None else None
+        run_id = resuming.run_id if resuming is not None else uuid.uuid4().hex[:12]
         seq = 0
 
         def publish(event: Event) -> Event:
@@ -165,16 +234,44 @@ class Runner:
                     pass
             return stamped
 
-        yield publish(RunStarted(task=_last_user_text(task)))
-        for event in setup.prelude:
-            yield publish(event)
-        state, effects = step(RunState(), Start(task=task, now=self._clock.now()), budget=self._budget)
+        journal = _Journal(durable, run_id, self._clock, _last_user_text(task)) if durable is not None else None
+        if resuming is not None:
+            plan = plan_resume(resuming.messages, resuming.done_results, resuming.started,
+                               durable.unfinished)  # type: ignore[union-attr]
+            state = RunState(messages=resuming.messages, usage=resuming.usage, steps=resuming.steps,
+                             started_at=self._clock.now() - resuming.elapsed_s)
+            yield publish(RunResumed(from_step=resuming.steps, skipped=plan.skipped, rerun=plan.rerun,
+                                     failed=plan.failed))
+            for event in setup.prelude:
+                yield publish(event)
+            if plan.kind == "tools":
+                effects: list = [RunTools(calls=plan.to_run)]
+                journal.done = dict(plan.known)  # type: ignore[union-attr]
+            elif plan.kind == "finished":
+                effects = [Finish(stop="completed", text=_last_assistant_text(state.messages))]
+            else:
+                hit = check_budget(self._budget, steps=state.steps, usage=state.usage,
+                                   elapsed=self._clock.now() - state.started_at)
+                effects = ([Finish(stop="budget", hit=hit, text=_last_assistant_text(state.messages))] if hit is not None
+                           else [CallModel(step=state.steps + 1)])
+        else:
+            yield publish(RunStarted(task=_last_user_text(task)))
+            for event in setup.prelude:
+                yield publish(event)
+            state, effects = step(RunState(), Start(task=task, now=self._clock.now()), budget=self._budget)
+        if journal is not None and not isinstance(effects[0], Finish):
+            journal.snapshot = state
+            await journal.save()
         while True:
             holder.state = state
             effect = effects[0]
             if isinstance(effect, Finish):
                 if setup.on_done is not None:  # saved whatever way the run ended: done, failed, cancelled or over budget
                     holder.extras = dict(await setup.on_done(state.messages))
+                if journal is not None:
+                    journal.clear()
+                    journal.snapshot = state
+                    await journal.save("finished", stop=effect.stop, text=effect.text, error=effect.error)
                 if effect.hit is not None:
                     yield publish(BudgetExceeded(kind=effect.hit.kind, limit=effect.hit.limit, used=effect.hit.used))
                 yield publish(RunFinished(stop=effect.stop, text=effect.text, usage=state.usage, error=effect.error))
@@ -209,33 +306,61 @@ class Runner:
                 cleanups = [tool.cleanup for name in sorted(used)
                             if isinstance(tool := self._tools[name], Closable)]
                 outcome = _Outcome()
-                async for event in self._drive(self._run_calls(effect.calls), cancel, outcome, cleanups):
+                if journal is not None:
+                    journal.snapshot = state
+                async for event in self._drive(self._run_calls(effect.calls, journal), cancel, outcome, cleanups):
                     yield publish(event)
                 if outcome.cancelled:
                     inp = Cancelled()
                 elif outcome.error is not None:
                     inp = Failed(error=_describe(outcome.error))
+                elif journal is not None and journal.pending:
+                    holder.extras = {"pending": tuple(PendingApproval(call=c, reason=r) for c, r in journal.pending)}
+                    await journal.save("paused")
+                    yield publish(RunPaused(call_ids=tuple(c.id for c, _ in journal.pending)))
+                    return
+                elif journal is not None:  # the journal holds every result of the batch, those of before a resume too
+                    ordered = tuple(journal.done[call.id] for call in state.messages[-1].tool_calls)
+                    inp = ToolsReturned(results=ordered, now=self._clock.now())
                 else:
                     inp = ToolsReturned(results=outcome.value, now=self._clock.now())
             else:  # pragma: no cover - the loop only returns the three effects above
                 raise TypeError(f"unknown effect {effect!r}")
             state, effects = step(state, inp, budget=self._budget)
+            if journal is not None:
+                journal.clear()
+                journal.snapshot = state
+                if not isinstance(effects[0], Finish):
+                    await journal.save()
 
     # --- tools -----------------------------------------------------------------------------------------------------
-    async def _run_calls(self, calls: tuple[ToolCallPart, ...]) -> tuple[ToolResultPart, ...]:
-        """Run every call at once. The results come back in the order of the calls, whatever order they finish in."""
-        return tuple(await asyncio.gather(*(self._one_call(call) for call in calls)))
+    async def _run_calls(self, calls: tuple[ToolCallPart, ...], journal: Optional[_Journal] = None) -> tuple[Any, ...]:
+        """Run every call at once. The results come back in the order of the calls, whatever order they finish in.
 
-    async def _one_call(self, call: ToolCallPart) -> ToolResultPart:
+        With a journal, each call is written down when it begins and when it returns, and a call that asks to pause the run
+        (``PauseRequested``) is put in the journal as pending instead of giving a result."""
+        return tuple(await asyncio.gather(*(self._one_call(call, journal) for call in calls)))
+
+    async def _one_call(self, call: ToolCallPart, journal: Optional[_Journal] = None) -> Optional[ToolResultPart]:
         started = self._clock.now()
+        if journal is not None:
+            await journal.begin(call)
         try:
             result = await self._tool_call(call)
         except asyncio.CancelledError:
             raise
+        except PauseRequested as pause:
+            if journal is None:  # nobody can resume: a pause with no journal is a refusal
+                result = ToolResultPart(call_id=call.id, content=str(pause), is_error=True)
+            else:
+                journal.paused(call, pause.reason)
+                return None
         except Exception as e:  # a middleware that fails must not take the other tools down
             result = ToolResultPart(call_id=call.id, content=_describe(e), is_error=True)
         emit(ToolReturned(call_id=call.id, name=call.name, is_error=result.is_error,
                           duration_s=max(0.0, self._clock.now() - started)))
+        if journal is not None:
+            await journal.returned(call, result)
         return result
 
     async def _run_tool(self, call: ToolCallPart) -> ToolResultPart:
