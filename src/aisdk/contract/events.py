@@ -8,11 +8,13 @@ from typing import Annotated, Any, Literal, Optional, Union
 
 from pydantic import Field
 
+from aisdk.contract.durable import PendingApproval
 from aisdk.contract.messages import Frozen, Message
 from aisdk.contract.model import StopReason
 from aisdk.contract.usage import Usage
 
 RunStop = Literal["completed", "budget", "cancelled", "error"]
+ResultStop = Literal["completed", "budget", "cancelled", "error", "paused"]  # RunStop, and a run waiting for a person
 BudgetKind = Literal["steps", "tokens", "seconds", "usd"]
 
 
@@ -165,6 +167,24 @@ class MemoryRecalled(EventBase):
     ids: tuple[str, ...]
 
 
+class RunResumed(EventBase):
+    """A durable run carries on from its checkpoint. ``skipped`` tool calls already had a result and were not run again;
+    ``rerun`` were run again; ``failed`` had begun with no result and were closed with an error instead of being repeated."""
+
+    type: Literal["run_resumed"] = "run_resumed"
+    from_step: int
+    skipped: int = 0
+    rerun: int = 0
+    failed: int = 0
+
+
+class RunPaused(EventBase):
+    """The run stopped to wait for a person. ``call_ids`` are the tool calls that need an answer; resume with decisions."""
+
+    type: Literal["run_paused"] = "run_paused"
+    call_ids: tuple[str, ...]
+
+
 class BudgetExceeded(EventBase):
     """A cap of the budget was reached. ``used`` is None when the cap cannot be checked (cost with no price)."""
 
@@ -188,7 +208,7 @@ Event = Annotated[
     Union[
         RunStarted, ModelRequested, TextDelta, ToolCallDelta, ModelResponded, Retrying, ModelFallback,
         ToolRequested, ToolReturned, BudgetExceeded, RunFinished, PolicyDecided, ApprovalRequested, ApprovalDecided,
-        SessionLoaded, ContextCompacted, MemoryRecalled,
+        SessionLoaded, ContextCompacted, MemoryRecalled, RunResumed, RunPaused,
     ],
     Field(discriminator="type"),
 ]
@@ -198,7 +218,7 @@ class RunResult(Frozen):
     """The outcome of a run: the final text, why it stopped, what it used, and the whole record."""
 
     run_id: str
-    stop: RunStop
+    stop: ResultStop
     text: str
     usage: Usage
     steps: int
@@ -207,3 +227,4 @@ class RunResult(Frozen):
     error: Optional[str] = None
     session_id: Optional[str] = None
     session_version: Optional[int] = None  # the version saved at the end of the run
+    pending: tuple[PendingApproval, ...] = ()  # when stop is "paused": the calls waiting for a person

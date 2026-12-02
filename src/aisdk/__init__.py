@@ -37,6 +37,12 @@ _EXPORTS = {
     "InMemoryMemoryStore": "aisdk.core.memory",
     "FileSessionStore": "aisdk.adapters.filesession",
     "FileMemoryStore": "aisdk.adapters.filememory",
+    "DurableConfig": "aisdk.contract.config",
+    "RunCheckpoint": "aisdk.contract.durable",
+    "RunStore": "aisdk.ports.runstore",
+    "RunConflict": "aisdk.ports.runstore",
+    "InMemoryRunStore": "aisdk.core.runstore",
+    "FileRunStore": "aisdk.adapters.filerun",
 }
 
 __all__ = ["__version__", *sorted(_EXPORTS)]

@@ -2,17 +2,19 @@
 
 ``aisdk run --session ID`` carries on a saved conversation; ``aisdk memory list|forget`` looks after the saved notes.
 
-Exit codes of ``run``: 0 the run completed, 1 it failed (or the setup is wrong), 2 it stopped on the budget.
+Exit codes of ``run`` and ``resume``: 0 the run completed, 1 it failed (or the setup is wrong), 2 it stopped on the budget,
+3 it paused to wait for an approval. ``aisdk runs`` lists the saved durable runs.
 """
 import argparse
 import asyncio
 import json
 import sys
 from pathlib import Path
-from typing import Optional, Sequence, TextIO
+from typing import Any, Awaitable, Callable, Optional, Sequence, TextIO
 
 from aisdk import __version__
 from aisdk.adapters.filememory import FileMemoryStore
+from aisdk.adapters.filerun import FileRunStore
 from aisdk.config_loader import build_agent, config_from_dict, load_config, open_agent
 from aisdk.contract.config import AgentConfig
 from aisdk.contract.errors import AisdkError, ConfigError
@@ -22,6 +24,7 @@ from aisdk.ports.approval import ApprovalDecision, ApprovalRequest, Approver
 from aisdk.ports.tracer import Tracer
 
 DEFAULT_CONFIG = "aisdk.toml"
+DEFAULT_RUNS = ".aisdk/runs"
 
 SAMPLE_CONFIG = '''\
 # AIsdk configuration. Change the model here, not in your code.
@@ -133,7 +136,9 @@ class _Fixed:
                                 reason="" if self._approved else "refused by --approval deny")
 
 
-def _approver_for(args: argparse.Namespace) -> Approver:
+def _approver_for(args: argparse.Namespace, config: Optional[AgentConfig] = None) -> Optional[Approver]:
+    if args.approval == "ask" and config is not None and config.durable.dir:
+        return None  # a durable run has nobody to ask now: the run pauses, and `aisdk resume` gives the answer later
     if args.approval == "allow":
         return _Fixed(True)
     if args.approval == "deny":
@@ -186,7 +191,9 @@ def _run(args: argparse.Namespace) -> int:
     try:
         config = _config_for(args)
         config = config.model_copy(update={"stream": config.stream or args.stream})
-        approver = _approver_for(args)
+        if getattr(args, "durable", False) and not config.durable.dir:
+            config = config.model_copy(update={"durable": config.durable.model_copy(update={"dir": DEFAULT_RUNS})})
+        approver = _approver_for(args, config)
         if config.mcp:  # starting the servers needs the event loop the run uses
             result = asyncio.run(_run_with_mcp(config, args.task, [live] if live else (), approver, args.session))
         else:
@@ -205,7 +212,85 @@ def _run(args: argparse.Namespace) -> int:
         print(_usage_line(result), file=sys.stderr)
         if result.error:
             print(f"error: {result.error}", file=sys.stderr)
-    return {"completed": 0, "budget": 2}.get(result.stop, 1)
+        _say_paused(result)
+    return {"completed": 0, "budget": 2, "paused": 3}.get(result.stop, 1)
+
+
+def _say_paused(result: RunResult) -> None:
+    """Tell the person what a paused run waits for and the command that answers it."""
+    if result.stop != "paused":
+        return
+    for item in result.pending:
+        arguments = json.dumps(item.call.arguments, ensure_ascii=False)
+        why = f" ({item.reason})" if item.reason else ""
+        print(f"waiting for approval: {item.call.name}({arguments}) [{item.call.id}]{why}", file=sys.stderr)
+    first = result.pending[0].call.id if result.pending else "CALL_ID"
+    print(f"carry on with: aisdk resume {result.run_id} --approve {first}   (or --deny {first})", file=sys.stderr)
+
+
+def _resume(args: argparse.Namespace) -> int:
+    decisions = {**{call_id: True for call_id in args.approve}, **{call_id: False for call_id in args.deny}}
+    if len(decisions) != len(args.approve) + len(args.deny):
+        print("error: a call cannot be both approved and refused", file=sys.stderr)
+        return 1
+
+    async def go(agent: Any) -> RunResult:
+        return await agent.resume(args.run_id, decisions=decisions)
+
+    try:
+        config = _config_for(args)
+        if getattr(args, "durable", False) and not config.durable.dir:
+            config = config.model_copy(update={"durable": config.durable.model_copy(update={"dir": DEFAULT_RUNS})})
+        if not config.durable.dir:
+            raise ConfigError("the configuration has no [durable] dir: there are no saved runs to resume")
+        approver = _approver_for(args, config)
+        result = asyncio.run(_with_agent(config, approver, go))
+    except AisdkError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(result.model_dump_json(indent=2))
+    else:
+        print(result.text)
+        print(_usage_line(result), file=sys.stderr)
+        if result.error:
+            print(f"error: {result.error}", file=sys.stderr)
+        _say_paused(result)
+    return {"completed": 0, "budget": 2, "paused": 3}.get(result.stop, 1)
+
+
+async def _with_agent(config: AgentConfig, approver: Optional[Approver], call: Callable[[Any], Awaitable[RunResult]]) -> RunResult:
+    if config.mcp:
+        async with open_agent(config, approver=approver) as agent:
+            return await call(agent)
+    return await call(build_agent(config, approver=approver))
+
+
+def _runs(args: argparse.Namespace) -> int:
+    try:
+        config = _config_for(args)
+        if not config.durable.dir:
+            raise ConfigError("the configuration has no [durable] dir: there are no saved runs")
+        found = asyncio.run(_list_runs(config, args.status))
+    except AisdkError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps([c.model_dump(mode="json", exclude={"messages", "done_results"}) for c in found],
+                         ensure_ascii=False, indent=2))
+        return 0
+    for c in found:
+        waiting = f"  waiting for {', '.join(p.call.id for p in c.pending)}" if c.pending else ""
+        print(f"{c.run_id}  {c.status:<8} steps {c.steps}  {c.task[:50]!r}{waiting}")
+    if not found:
+        print("no runs", file=sys.stderr)
+    return 0
+
+
+async def _list_runs(config: AgentConfig, status: Optional[str]) -> list:
+    store = FileRunStore(config.durable.dir)  # type: ignore[arg-type]
+    found = [c for c in [await store.load(i) for i in await store.list()] if c is not None]
+    return sorted((c for c in found if status is None or c.status == status), key=lambda c: (-c.updated_at, c.run_id))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -226,6 +311,24 @@ def build_parser() -> argparse.ArgumentParser:
                           "refused when there is no terminal), approve all, or refuse all")
     run.add_argument("--session", metavar="ID", help="carry on the saved conversation with this id, and save it again "
                                                      "(needs [session] dir in the configuration)")
+    run.add_argument("--durable", action="store_true",
+                     help=f"keep a checkpoint of the run so it can be resumed (in {DEFAULT_RUNS} unless the configuration "
+                          "has [durable] dir); a call that needs approval then pauses the run (exit code 3)")
+    resume = commands.add_parser("resume", help="carry on a durable run that was interrupted or paused")
+    resume.add_argument("run_id", help="the id shown by `aisdk runs`")
+    resume.add_argument("--approve", action="append", default=[], metavar="CALL_ID", help="approve a call the run waits for")
+    resume.add_argument("--deny", action="append", default=[], metavar="CALL_ID", help="refuse a call the run waits for")
+    resume.add_argument("--config", default=DEFAULT_CONFIG, help=f"the configuration file (default {DEFAULT_CONFIG})")
+    resume.add_argument("--model", help=argparse.SUPPRESS)
+    resume.add_argument("--durable", action="store_true", help=argparse.SUPPRESS)
+    resume.add_argument("--json", action="store_true", help="print the whole result as JSON")
+    resume.add_argument("--approval", choices=["ask", "allow", "deny"], default="ask",
+                        help="what to do with a NEW call the policy marks `ask`: pause again (the default), approve, refuse")
+    runs = commands.add_parser("runs", help="list the saved durable runs")
+    runs.add_argument("--config", default=DEFAULT_CONFIG, help=f"the configuration file (default {DEFAULT_CONFIG})")
+    runs.add_argument("--model", help=argparse.SUPPRESS)
+    runs.add_argument("--status", choices=["running", "paused", "finished"], help="only runs with this status")
+    runs.add_argument("--json", action="store_true", help="print them as JSON")
     memory = commands.add_parser("memory", help="look at the agent's saved notes")
     memory.add_argument("--config", default=DEFAULT_CONFIG, help=f"the configuration file (default {DEFAULT_CONFIG})")
     memory.add_argument("--model", help=argparse.SUPPRESS)
@@ -245,6 +348,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return _init(args)
     if args.command == "run":
         return _run(args)
+    if args.command == "resume":
+        return _resume(args)
+    if args.command == "runs":
+        return _runs(args)
     if args.command == "memory":
         args.json = getattr(args, "json", False)
         return _memory(args)

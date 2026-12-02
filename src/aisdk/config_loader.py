@@ -11,12 +11,13 @@ from typing import Any, AsyncIterator, Mapping, Optional, Sequence, Union
 from pydantic import ValidationError
 
 from aisdk.adapters.filememory import FileMemoryStore
+from aisdk.adapters.filerun import FileRunStore
 from aisdk.adapters.filesession import FileSessionStore
 from aisdk.adapters.mcp import McpServer
 from aisdk.contract.config import AgentConfig
 from aisdk.contract.errors import ConfigError
 from aisdk.contract.model import split_model
-from aisdk.core.agent import Agent, current_session
+from aisdk.core.agent import Agent, ResumeApprover, current_session
 from aisdk.core.approval import make_ask
 from aisdk.core.cache import CacheMiddleware, PricingMiddleware
 from aisdk.core.fallback import FallbackMiddleware
@@ -33,6 +34,7 @@ from aisdk.ports.approval import Approver
 from aisdk.ports.clock import Clock
 from aisdk.ports.memory import MemoryStore
 from aisdk.ports.model import ModelProvider
+from aisdk.ports.runstore import RunStore
 from aisdk.ports.session import SessionStore
 from aisdk.ports.tools import Tool
 from aisdk.ports.tracer import Tracer
@@ -110,7 +112,8 @@ def build_agent(config: AgentConfig, *, providers: Sequence[ModelProvider] = (),
                 tracers: Sequence[Tracer] = (), middleware: Sequence[Middleware] = (),
                 tool_middleware: Sequence[Middleware] = (), clock: Optional[Clock] = None,
                 registry: Optional[Registry] = None, approver: Optional[Approver] = None,
-                session_store: Optional[SessionStore] = None, memory_store: Optional[MemoryStore] = None) -> Agent:
+                session_store: Optional[SessionStore] = None, memory_store: Optional[MemoryStore] = None,
+                run_store: Optional[RunStore] = None) -> Agent:
     """An agent from a configuration.
 
     The providers that the models of the configuration need are taken from ``providers`` first and the registry after.
@@ -119,7 +122,12 @@ def build_agent(config: AgentConfig, *, providers: Sequence[ModelProvider] = (),
     there are some). The tool middleware, from the outside in: yours, the policy (when it has rules or a default other
     than allow), then the guards on results (secrets hidden, untrusted tools marked).
 
-    ``approver`` answers the calls a policy rule marks ``ask``. With none, those calls are denied.
+    ``approver`` answers the calls a policy rule marks ``ask``. With none, those calls are denied; in a durable run (see
+    below) they pause the run instead.
+
+    Durable runs: with ``durable.dir`` (or ``run_store``) every run is checkpointed, ``agent.resume(run_id)`` carries a dead
+    run on, and a call marked ``ask`` with no ``approver`` pauses the run (``stop == "paused"``) until ``resume`` gives a
+    decision. An ``approver`` given here still answers live, as without durable runs.
 
     Sessions, memory, context and instructions: ``session_store`` and ``memory_store`` replace the file stores that
     ``session.dir`` and ``memory.dir`` would make. With ``context.strategy`` set, the model middleware gets the compaction
@@ -132,7 +140,7 @@ def build_agent(config: AgentConfig, *, providers: Sequence[ModelProvider] = (),
         raise ConfigError("this configuration starts MCP servers, which needs an event loop: "
                           "use `async with open_agent(config) as agent:` instead of build_agent")
     return _build(config, providers, tools, tracers, middleware, tool_middleware, clock, registry, approver,
-                  session_store, memory_store)
+                  session_store, memory_store, run_store)
 
 
 @asynccontextmanager
@@ -141,7 +149,8 @@ async def open_agent(config: AgentConfig, *, providers: Sequence[ModelProvider] 
                      tool_middleware: Sequence[Middleware] = (), clock: Optional[Clock] = None,
                      registry: Optional[Registry] = None, approver: Optional[Approver] = None,
                      session_store: Optional[SessionStore] = None,
-                     memory_store: Optional[MemoryStore] = None) -> AsyncIterator[Agent]:
+                     memory_store: Optional[MemoryStore] = None,
+                     run_store: Optional[RunStore] = None) -> AsyncIterator[Agent]:
     """Like ``build_agent``, and also starts the MCP servers of the configuration and stops them on the way out.
 
     Their tools join the agent as ``<server>__<tool>``, so the policy, the approver and the guards apply to them.
@@ -155,7 +164,7 @@ async def open_agent(config: AgentConfig, *, providers: Sequence[ModelProvider] 
             await server.start()
         mcp_tools = [tool for server in servers for tool in server.tools()]
         yield _build(config, providers, [*tools, *mcp_tools], tracers, middleware, tool_middleware, clock, registry,
-                     approver, session_store, memory_store)
+                     approver, session_store, memory_store, run_store)
     finally:
         for server in reversed(servers):
             await server.close()
@@ -164,7 +173,8 @@ async def open_agent(config: AgentConfig, *, providers: Sequence[ModelProvider] 
 def _build(config: AgentConfig, providers: Sequence[ModelProvider], tools: Sequence[Tool],
            tracers: Sequence[Tracer], middleware: Sequence[Middleware], tool_middleware: Sequence[Middleware],
            clock: Optional[Clock], registry: Optional[Registry], approver: Optional[Approver],
-           session_store: Optional[SessionStore] = None, memory_store: Optional[MemoryStore] = None) -> Agent:
+           session_store: Optional[SessionStore] = None, memory_store: Optional[MemoryStore] = None,
+           run_store: Optional[RunStore] = None) -> Agent:
     registry = registry or Registry()
     given = {p.provider_id: p for p in providers}
     for model in (config.model, *config.fallback):
@@ -190,6 +200,9 @@ def _build(config: AgentConfig, providers: Sequence[ModelProvider], tools: Seque
         stack.append(PricingMiddleware(config.prices))
     policy = config.policy
     tool_stack: list[Middleware] = list(tool_middleware)
+    runs = run_store or (FileRunStore(config.durable.dir, clock) if config.durable.dir else None)
+    if runs is not None and approver is None:
+        approver = ResumeApprover()  # nobody to ask now: a call that needs a person pauses the run
     if policy.rules or policy.default != "allow":
         ask = make_ask(approver, policy.approval_timeout_s) if approver is not None else None
         tool_stack.append(policy_middleware(policy, ask))
@@ -210,4 +223,5 @@ def _build(config: AgentConfig, providers: Sequence[ModelProvider], tools: Seque
     return Agent(model=config.model, providers=list(given.values()), tools=all_tools, system=config.system,
                  budget=config.budget, middleware=stack, tool_middleware=tool_stack, tracers=tracers,
                  clock=clock, stream=config.stream, max_tokens=config.max_tokens, tool_search=config.tool_search,
-                 extra_system=extra_system, session_store=sessions, memory=memory, recall=config.memory.recall)
+                 extra_system=extra_system, session_store=sessions, memory=memory, recall=config.memory.recall,
+                 run_store=runs, unfinished=config.durable.unfinished)

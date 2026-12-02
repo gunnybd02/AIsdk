@@ -1,21 +1,25 @@
 """The agent: the one object a developer holds. It puts a model, tools, a budget and hooks together and runs them."""
 import asyncio
 from contextvars import ContextVar
-from typing import AsyncIterator, Awaitable, Callable, Mapping, Optional, Sequence, Union
+from typing import AsyncIterator, Awaitable, Callable, Literal, Mapping, Optional, Sequence, Union
 
 from aisdk.contract.config import Budget, ToolSearchConfig
 from aisdk.contract.errors import ConfigError
+from aisdk.contract.durable import RunCheckpoint
 from aisdk.contract.events import Event, MemoryRecalled, RunResult, SessionLoaded
 from aisdk.contract.messages import Message, TextPart
 from aisdk.core.cancel import CancelToken
 from aisdk.core.memory import recall
+from aisdk.core.pause import Decision, DeferringApprover
 from aisdk.core.pipeline import Middleware
-from aisdk.core.runner import ModelRouter, RunSetup, Runner
+from aisdk.core.runner import Durable, ModelRouter, RunSetup, Runner
 from aisdk.core.session import repair_messages
 from aisdk.core.toolsearch import ToolSearch, selector_for
 from aisdk.ports.clock import Clock, SystemClock
 from aisdk.ports.memory import MemoryStore
+from aisdk.ports.approval import ApprovalDecision, ApprovalRequest
 from aisdk.ports.model import ModelProvider
+from aisdk.ports.runstore import RunStore
 from aisdk.ports.session import SessionStore, check_session_id
 from aisdk.ports.tools import Tool
 from aisdk.ports.tracer import Tracer
@@ -24,6 +28,18 @@ Task = Union[str, Sequence[Message]]
 
 # The session of the run in progress, for tools that want to record it (the memory tools do). Set by ``Agent.run``/``stream``.
 current_session: ContextVar[Optional[str]] = ContextVar("aisdk_current_session", default=None)
+
+
+# The decisions given to ``Agent.resume``, for the approver of a durable run to read (see ``ResumeApprover``).
+resume_decisions: ContextVar[Mapping[str, Decision]] = ContextVar("aisdk_resume_decisions", default={})
+
+
+class ResumeApprover:
+    """The approver of a durable run that has nobody to ask now: a call with a decision given at ``resume`` gets it, any other
+    call pauses the run (see ``core.pause``)."""
+
+    async def ask(self, request: ApprovalRequest) -> ApprovalDecision:
+        return await DeferringApprover(resume_decisions.get()).ask(request)
 
 
 def _last_user_text(messages: Sequence[Message]) -> str:
@@ -53,6 +69,10 @@ class Agent:
             ``aisdk.core.toolsearch``). Off by default: every tool is shown on every call.
         extra_system: more system text after ``system`` (rules files, the list of skills).
         session_store: where ``run(..., session=id)`` loads and saves conversations. Without one, ``session=`` is an error.
+        run_store: makes runs durable: a checkpoint of each run is saved after every step and tool result, and ``resume`` can
+            carry a run on. See ``aisdk.core.runner.Durable``.
+        unfinished: what ``resume`` does with a tool call that had begun and left no result: ``fail`` (an error result, the call
+            is not repeated) or ``rerun``.
         memory: a memory store; with ``recall`` > 0, the best notes for the task are put in the system text at the start of
             each run (once, so the text is the same for every model call of the run).
     """
@@ -64,7 +84,8 @@ class Agent:
                  max_tokens: int = 4096, session_id: Optional[str] = None,
                  tool_search: Optional[ToolSearchConfig] = None, extra_system: Sequence[TextPart] = (),
                  session_store: Optional[SessionStore] = None, memory: Optional[MemoryStore] = None,
-                 recall: int = 0) -> None:
+                 recall: int = 0, run_store: Optional[RunStore] = None,
+                 unfinished: Literal["fail", "rerun"] = "fail") -> None:
         names = [tool.spec.name for tool in tools]
         duplicates = sorted({name for name in names if names.count(name) > 1})
         if duplicates:
@@ -81,6 +102,8 @@ class Agent:
         self._sessions = session_store
         self._memory = memory
         self._recall = recall
+        self._run_store = run_store
+        self._unfinished = unfinished
         self._runner = Runner(
             router=router, model=model, system=((TextPart(text=system),) if system else ()) + tuple(extra_system),
             tools=tools,
@@ -96,34 +119,46 @@ class Agent:
             raise ConfigError("the task is empty")
         return messages
 
+    def _saver(self, session: str, version: Optional[int]) -> Callable[[tuple[Message, ...]], Awaitable[Mapping[str, object]]]:
+        store = self._sessions
+
+        async def save(final: tuple[Message, ...]) -> Mapping[str, object]:
+            return {"session_id": session, "session_version": await store.save(session, final, version)}  # type: ignore[union-attr]
+
+        return save
+
+    async def _recalled(self, query: str, prelude: list[Event]) -> tuple[TextPart, ...]:
+        if self._memory is None or self._recall <= 0 or not query:
+            return ()
+        block, ids = await recall(self._memory, query, self._recall)
+        if block is None:
+            return ()
+        prelude.append(MemoryRecalled(ids=ids))
+        return (block,)
+
+    def _durable(self, session: Optional[str], checkpoint: Optional[RunCheckpoint] = None) -> Optional[Durable]:
+        if self._run_store is None:
+            return None
+        return Durable(self._run_store, self._unfinished, checkpoint, session)
+
     async def _setup(self, task: Task, session: Optional[str]) -> tuple[tuple[Message, ...], RunSetup]:
         """Load the session and recall notes: the messages to start from, and what the run adds to the agent's setup."""
-        messages = self._messages(task)
+        new = self._messages(task)
+        messages = new
         prelude: list[Event] = []
-        on_done: Optional[Callable[[tuple[Message, ...]], Awaitable[Mapping[str, object]]]] = None
+        on_done = None
         if session is not None:
             if self._sessions is None:
                 raise ConfigError("no session store: set [session] dir in the configuration, or give session_store")
             check_session_id(session)
-            store = self._sessions
-            saved = await store.load(session)
+            saved = await self._sessions.load(session)
             prior, repaired = repair_messages(saved.messages) if saved is not None else ((), 0)
             prelude.append(SessionLoaded(session_id=session, messages=len(prior), repaired=repaired))
-            messages = prior + messages
-            version = saved.version if saved is not None else None
-
-            async def save(final: tuple[Message, ...]) -> Mapping[str, object]:
-                return {"session_id": session, "session_version": await store.save(session, final, version)}
-
-            on_done = save
-        extra: tuple[TextPart, ...] = ()
-        if self._memory is not None and self._recall > 0:
-            query = _last_user_text(self._messages(task))
-            block, ids = await recall(self._memory, query, self._recall) if query else (None, ())
-            if block is not None:
-                extra = (block,)
-                prelude.append(MemoryRecalled(ids=ids))
-        return messages, RunSetup(prelude=tuple(prelude), system_extra=extra, cache_key=session, on_done=on_done)
+            messages = prior + new
+            on_done = self._saver(session, saved.version if saved is not None else None)
+        extra = await self._recalled(_last_user_text(new), prelude)
+        return messages, RunSetup(prelude=tuple(prelude), system_extra=extra, cache_key=session, on_done=on_done,
+                                  durable=self._durable(session))
 
     async def run(self, task: Task, *, cancel: Optional[CancelToken] = None, session: Optional[str] = None) -> RunResult:
         """Run to the end. ``task`` is a string, or the messages of a conversation to carry on.
@@ -150,3 +185,49 @@ class Agent:
     def run_sync(self, task: Task, *, session: Optional[str] = None) -> RunResult:
         """``run`` for code that is not async. Not for use inside a running event loop."""
         return asyncio.run(self.run(task, session=session))
+
+    async def resume(self, run_id: str, *, decisions: Optional[Mapping[str, Decision]] = None,
+                     cancel: Optional[CancelToken] = None) -> RunResult:
+        """Carry on a durable run from its last checkpoint, in this process or another.
+
+        Tool calls that already have a result are not run again. A call that had begun and left no result is closed with an
+        error, or run again, as ``unfinished`` says. ``decisions`` answers the calls a paused run waits for, by call id: ``True``
+        approves, ``False`` refuses (the model reads the refusal), or give an ``ApprovalDecision``. A call with no decision
+        pauses the run again. Resuming a run that finished, or that does not exist, is a ``ConfigError``; resuming one that
+        another process resumed first is a ``RunConflict``.
+        """
+        if self._run_store is None:
+            raise ConfigError("no run store: set [durable] dir in the configuration, or give run_store")
+        checkpoint = await self._run_store.load(run_id)
+        if checkpoint is None:
+            raise ConfigError(f"there is no saved run {run_id!r}")
+        if checkpoint.status == "finished":
+            raise ConfigError(f"the run {run_id!r} already finished ({checkpoint.stop}): there is nothing to resume")
+        unknown = sorted(set(decisions or {}) - {p.call.id for p in checkpoint.pending})
+        if unknown:
+            raise ConfigError(f"the run {run_id!r} is not waiting for {', '.join(unknown)}")
+        prelude: list[Event] = []
+        on_done = None
+        if checkpoint.session_id is not None:
+            if self._sessions is None:
+                raise ConfigError(f"the run {run_id!r} belongs to session {checkpoint.session_id!r}: no session store")
+            saved = await self._sessions.load(checkpoint.session_id)
+            on_done = self._saver(checkpoint.session_id, saved.version if saved is not None else None)
+        extra = await self._recalled(checkpoint.task, prelude)
+        setup = RunSetup(prelude=tuple(prelude), system_extra=extra, cache_key=checkpoint.session_id, on_done=on_done,
+                         durable=self._durable(checkpoint.session_id, checkpoint))
+        decided = resume_decisions.set(dict(decisions or {}))
+        current = current_session.set(checkpoint.session_id)
+        try:
+            return await self._runner.run(checkpoint.messages, cancel, setup)
+        finally:
+            current_session.reset(current)
+            resume_decisions.reset(decided)
+
+    async def runs(self, status: Optional[str] = None) -> list[RunCheckpoint]:
+        """The saved durable runs, newest first; only those with this status when ``status`` is given."""
+        if self._run_store is None:
+            raise ConfigError("no run store: set [durable] dir in the configuration, or give run_store")
+        found = [c for c in [await self._run_store.load(i) for i in await self._run_store.list()] if c is not None]
+        found = [c for c in found if status is None or c.status == status]
+        return sorted(found, key=lambda c: (-c.updated_at, c.run_id))
