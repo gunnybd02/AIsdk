@@ -9,14 +9,15 @@ from pydantic import BaseModel, TypeAdapter
 
 from aisdk.contract import errors
 from aisdk.contract.config import (
-    AgentConfig, Budget, CacheConfig, ContextConfig, InstructionsConfig, McpServerConfig, MemoryConfig, PolicyConfig,
+    AgentConfig, Budget, CacheConfig, ContextConfig, DurableConfig, InstructionsConfig, McpServerConfig, MemoryConfig, PolicyConfig,
     PolicyRule, RetryConfig, SessionConfig, ToolSearchConfig,
 )
 from aisdk.contract.events import (
     ApprovalDecided, ApprovalRequested, BudgetExceeded, ContextCompacted, Event, EventBase, MemoryRecalled,
     ModelFallback, ModelRequested, ModelResponded, PolicyDecided, Retrying, RunFinished, RunResult, RunStarted,
-    SessionLoaded, TextDelta, ToolCallDelta, ToolRequested, ToolReturned,
+    ResultStop, RunPaused, RunResumed, SessionLoaded, TextDelta, ToolCallDelta, ToolRequested, ToolReturned,
 )
+from aisdk.contract.durable import PendingApproval, RunCheckpoint, RunStatus
 from aisdk.contract.memory import MemoryItem, Session
 from aisdk.contract.messages import Frozen, Message, Part, TextPart, ToolCallPart, ToolResultPart
 from aisdk.contract.model import ModelRequest, ModelResponse, StopReason, StreamChunk, ToolSpec, split_model
@@ -30,6 +31,7 @@ __all__ = [
     "split_model", "Price", "Usage", "export_schemas", "ApprovalDecided", "ApprovalRequested", "PolicyDecided",
     "McpServerConfig", "PolicyConfig", "PolicyRule", "ToolSearchConfig", "ContextConfig", "InstructionsConfig",
     "MemoryConfig", "SessionConfig", "ContextCompacted", "MemoryRecalled", "SessionLoaded", "MemoryItem", "Session",
+    "DurableConfig", "PendingApproval", "RunCheckpoint", "RunStatus", "RunPaused", "RunResumed", "ResultStop",
 ]
 
 _MODELS: tuple[type[BaseModel], ...] = (
@@ -38,7 +40,7 @@ _MODELS: tuple[type[BaseModel], ...] = (
     ToolCallDelta, ModelResponded, Retrying, ModelFallback, ToolRequested, ToolReturned, BudgetExceeded, RunFinished,
     PolicyRule, PolicyConfig, McpServerConfig, ToolSearchConfig, PolicyDecided, ApprovalRequested, ApprovalDecided,
     SessionConfig, ContextConfig, MemoryConfig, InstructionsConfig, SessionLoaded, ContextCompacted, MemoryRecalled,
-    MemoryItem, Session,
+    MemoryItem, Session, DurableConfig, PendingApproval, RunCheckpoint, RunPaused, RunResumed,
 )
 
 

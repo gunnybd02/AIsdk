@@ -117,6 +117,18 @@ class InstructionsConfig(Frozen):
     skills: tuple[str, ...] = ()
 
 
+class DurableConfig(Frozen):
+    """Durable runs. With ``dir`` set, a checkpoint of each run is kept there, so a run that dies can be resumed, and a call
+    that needs approval pauses the run instead of waiting in the process.
+
+    ``unfinished`` is what resume does with a tool call that had begun and left no result, so nobody knows whether it ran:
+    ``fail`` closes it with an error the model can read (the call is not repeated), ``rerun`` runs it again.
+    """
+
+    dir: Optional[str] = None
+    unfinished: Literal["fail", "rerun"] = "fail"
+
+
 class AgentConfig(Frozen):
     """Everything about an agent that fits in a file. Tools are named ``module:function``."""
 
@@ -137,3 +149,4 @@ class AgentConfig(Frozen):
     context: ContextConfig = Field(default_factory=ContextConfig)
     memory: MemoryConfig = Field(default_factory=MemoryConfig)
     instructions: InstructionsConfig = Field(default_factory=InstructionsConfig)
+    durable: DurableConfig = Field(default_factory=DurableConfig)
