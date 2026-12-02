@@ -26,6 +26,17 @@ _EXPORTS = {
     "PolicyConfig": "aisdk.contract.config",
     "PolicyRule": "aisdk.contract.config",
     "ToolSearchConfig": "aisdk.contract.config",
+    "SessionConfig": "aisdk.contract.config",
+    "ContextConfig": "aisdk.contract.config",
+    "MemoryConfig": "aisdk.contract.config",
+    "InstructionsConfig": "aisdk.contract.config",
+    "SessionStore": "aisdk.ports.session",
+    "SessionConflict": "aisdk.ports.session",
+    "MemoryStore": "aisdk.ports.memory",
+    "InMemorySessionStore": "aisdk.core.session",
+    "InMemoryMemoryStore": "aisdk.core.memory",
+    "FileSessionStore": "aisdk.adapters.filesession",
+    "FileMemoryStore": "aisdk.adapters.filememory",
 }
 
 __all__ = ["__version__", *sorted(_EXPORTS)]

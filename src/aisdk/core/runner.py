@@ -74,9 +74,25 @@ class _Outcome:
 
 @dataclass
 class _Holder:
-    """Gives the caller of ``_execute`` the last state of the run."""
+    """Gives the caller of ``_execute`` the last state of the run, and what ``on_done`` returned."""
 
     state: RunState = field(default_factory=RunState)
+    extras: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class RunSetup:
+    """What one run adds to the agent's own setup.
+
+    ``prelude`` events come out right after ``RunStarted``. ``system_extra`` is system text put after the agent's own (notes
+    recalled for this run). ``cache_key`` replaces the default one (the run id). ``on_done`` is awaited when the run has ended,
+    before its last events, with the final messages; the ``session_id`` and ``session_version`` it returns go to the result.
+    """
+
+    prelude: tuple[Event, ...] = ()
+    system_extra: tuple[TextPart, ...] = ()
+    cache_key: Optional[str] = None
+    on_done: Optional[Callable[[tuple[Message, ...]], Awaitable[Mapping[str, Any]]]] = None
 
 
 def _describe(error: BaseException) -> str:
@@ -112,25 +128,29 @@ class Runner:
         self._tool_call: Callable[[Any], Awaitable[Any]] = compose(tool_middleware, self._run_tool)
 
     # --- the public calls ------------------------------------------------------------------------------------------
-    async def stream(self, task: Sequence[Message], cancel: Optional[CancelToken] = None) -> AsyncIterator[Event]:
+    async def stream(self, task: Sequence[Message], cancel: Optional[CancelToken] = None,
+                     setup: Optional[RunSetup] = None) -> AsyncIterator[Event]:
         """Run, and give each event as it happens."""
-        async for event in self._execute(tuple(task), cancel or CancelToken(), _Holder()):
+        async for event in self._execute(tuple(task), cancel or CancelToken(), _Holder(), setup or RunSetup()):
             yield event
 
-    async def run(self, task: Sequence[Message], cancel: Optional[CancelToken] = None) -> RunResult:
+    async def run(self, task: Sequence[Message], cancel: Optional[CancelToken] = None,
+                  setup: Optional[RunSetup] = None) -> RunResult:
         """Run to the end and give the result."""
         holder = _Holder()
         events: list[Event] = []
-        async for event in self._execute(tuple(task), cancel or CancelToken(), holder):
+        async for event in self._execute(tuple(task), cancel or CancelToken(), holder, setup or RunSetup()):
             events.append(event)
         finished = events[-1]
         assert isinstance(finished, RunFinished)
         return RunResult(run_id=finished.run_id, stop=finished.stop, text=finished.text, usage=finished.usage,
                          steps=holder.state.steps, messages=holder.state.messages, events=tuple(events),
-                         error=finished.error)
+                         error=finished.error, session_id=holder.extras.get("session_id"),
+                         session_version=holder.extras.get("session_version"))
 
     # --- the run ---------------------------------------------------------------------------------------------------
-    async def _execute(self, task: tuple[Message, ...], cancel: CancelToken, holder: _Holder) -> AsyncIterator[Event]:
+    async def _execute(self, task: tuple[Message, ...], cancel: CancelToken, holder: _Holder,
+                       setup: RunSetup) -> AsyncIterator[Event]:
         run_id = uuid.uuid4().hex[:12]
         seq = 0
 
@@ -146,11 +166,15 @@ class Runner:
             return stamped
 
         yield publish(RunStarted(task=_last_user_text(task)))
+        for event in setup.prelude:
+            yield publish(event)
         state, effects = step(RunState(), Start(task=task, now=self._clock.now()), budget=self._budget)
         while True:
             holder.state = state
             effect = effects[0]
             if isinstance(effect, Finish):
+                if setup.on_done is not None:  # saved whatever way the run ended: done, failed, cancelled or over budget
+                    holder.extras = dict(await setup.on_done(state.messages))
                 if effect.hit is not None:
                     yield publish(BudgetExceeded(kind=effect.hit.kind, limit=effect.hit.limit, used=effect.hit.used))
                 yield publish(RunFinished(stop=effect.stop, text=effect.text, usage=state.usage, error=effect.error))
@@ -163,9 +187,9 @@ class Runner:
                 yield publish(ModelRequested(step=effect.step, model=self._model))
                 shown = (self._tool_selector.visible(state.messages) if self._tool_selector is not None
                          else self._tool_specs)
-                request = ModelRequest(model=self._model, messages=state.messages, system=self._system,
+                request = ModelRequest(model=self._model, messages=state.messages, system=self._system + setup.system_extra,
                                        tools=shown, max_tokens=self._max_tokens, stream=self._stream,
-                                       cache_key=self._session_id or run_id)
+                                       cache_key=setup.cache_key or self._session_id or run_id)
                 outcome = _Outcome()
                 async for event in self._drive(self._model_call(request), cancel, outcome):
                     yield publish(event)
