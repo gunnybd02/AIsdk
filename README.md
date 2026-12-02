@@ -13,7 +13,7 @@ Việc nào thuộc nền tảng thì AIsdk không làm.
 
 ## Trạng thái
 
-**Lát 1 và 2 (bản `0.1.0.dev0`, chưa ổn định).** Viết bằng Python từ 3.11.
+**Lát 1, 2 và 3 (bản `0.1.0.dev0`, chưa ổn định).** Viết bằng Python từ 3.11.
 
 - **Lát 1, lõi chạy agent:** vòng lặp có ngân sách, huỷ và công cụ; hook trước và sau mỗi lời gọi; thử lại, hết giờ và chuỗi
   model dự phòng; chính sách prompt cache theo từng hãng và chuẩn hoá token, chi phí; adapter Anthropic; vết
@@ -21,14 +21,18 @@ Việc nào thuộc nền tảng thì AIsdk không làm.
 - **Lát 2, kiểm soát công cụ:** luật cho phép, cấm hoặc hỏi người cho từng công cụ; cổng người duyệt (hỏi ở terminal,
   hết giờ hoặc huỷ thì từ chối); che bí mật trong kết quả công cụ và đánh dấu nội dung không tin cậy; client MCP qua stdio;
   tìm công cụ để chỉ nạp mô tả khi cần.
+- **Lát 3, phiên và trí nhớ:** lưu và nối tiếp hội thoại theo mã phiên (kho bộ nhớ hoặc tệp, ghi nguyên tử, báo xung đột);
+  sửa hội thoại bị cắt giữa lượt; nén ngữ cảnh khi quá dài (xoá kết quả công cụ cũ, cắt cửa sổ, hoặc tóm tắt) mà không đổi
+  thứ đã lưu và giữ được cache; bộ nhớ dài hạn có nguồn gốc và hạn dùng, công cụ `memory_*` và nhớ lại ở đầu lần chạy; tệp
+  rules và skills nạp dần.
 
-Phủ các bài toán 1, 2, 5, 6, 7, 8, 9, 10, 12, 13, 23, 27 và 28; làm một phần bài 17 (chính sách cache và báo tỉ lệ trúng,
-chưa nén ngữ cảnh), bài 24 và 25 (đánh dấu không tin cậy và che bí mật bằng mẫu, chưa có kiểm tra đầu vào bằng model), và bài
-29 (có model giả, chưa ghi và phát lại). Chưa có kho phiên, bộ nhớ, chạy bền, hộp cát và A2A.
+Phủ các bài toán 1, 2, 5, 6, 7, 8, 9, 10, 12, 13, 16, 17, 18, 19, 21, 23, 27 và 28; làm một phần bài 24 và 25 (đánh dấu không tin cậy và che bí mật bằng mẫu, chưa có kiểm tra đầu vào bằng model), và bài
+29 (có model giả, chưa ghi và phát lại). Chưa có chạy bền, hộp cát và A2A.
 
 Chưa thử với API Anthropic thật hay máy chủ MCP của bên thứ ba (cần khoá hoặc cài thêm); các test dùng phản hồi dựng sẵn và
 một máy chủ MCP giả chạy thật qua stdio. Chưa có tệp LICENSE (dự kiến Apache-2.0). Các quyết định thiết kế nằm trong
-[ADR 0001](docs/adr/0001-kien-truc.md) và [ADR 0002](docs/adr/0002-chinh-sach-duyet-mcp.md).
+[ADR 0001](docs/adr/0001-kien-truc.md), [ADR 0002](docs/adr/0002-chinh-sach-duyet-mcp.md) và
+[ADR 0003](docs/adr/0003-phien-nen-bo-nho.md).
 
 ## Bắt đầu nhanh
 
@@ -81,11 +85,35 @@ Có `[[mcp]]` thì dựng agent bằng `async with aisdk.open_agent(config, appr
 terminal khi chạy `aisdk run` (không có terminal thì bị từ chối; `--approval allow` để duyệt hết trong script). Xem
 [`examples/policy.py`](examples/policy.py).
 
+Phiên, nén ngữ cảnh, bộ nhớ, rules và skills cũng nằm trong cấu hình, và mặc định đều tắt:
+
+```toml
+[session]
+dir = ".aisdk/sessions"               # có thư mục này thì dùng được: aisdk run "..." --session mã-phiên
+
+[context]
+strategy = "summarize"                # none | clear_tool_results | window | summarize
+max_tokens = 100000                   # vượt ước lượng này thì nén phần gửi đi (phần lưu không đổi)
+keep_recent = 6
+chunk = 4                             # mốc cắt nhích theo bậc này để cache còn trúng giữa hai lần cắt
+
+[memory]
+dir = ".aisdk/memory"                 # model có memory_save, memory_search, memory_forget
+recall = 3                            # đầu mỗi lần chạy, đưa vào system 3 ghi chú khớp nhất
+
+[instructions]
+rules = ["RULES.md"]                  # đọc vào system
+skills = ["skills"]                   # thư mục có SKILL.md: system chỉ liệt kê tên và mô tả
+```
+
+`aisdk memory list` và `aisdk memory forget ID` xem và xoá ghi chú. Xem [`examples/session.py`](examples/session.py).
+
 ## Tài liệu
 
 - [ADR 0001: kiến trúc của lõi](docs/adr/0001-kien-truc.md): cổng và bộ chuyển, vòng lặp thuần, một luồng sự kiện, pipeline hook.
 - [ADR 0002: chính sách công cụ, duyệt và MCP](docs/adr/0002-chinh-sach-duyet-mcp.md): luật tất định, cổng người duyệt, bảo vệ kết quả, client MCP, tìm công cụ.
-- [Ví dụ](examples/hello.py), [chính sách và duyệt](examples/policy.py) và [cấu hình mẫu](examples/aisdk.toml).
+- [ADR 0003: phiên, nén ngữ cảnh, bộ nhớ, rules và skills](docs/adr/0003-phien-nen-bo-nho.md): kho phiên và xung đột, sửa lượt bị cắt, nén giữ cache, tóm tắt tính vào usage, bộ nhớ có nguồn gốc, skills nạp dần.
+- [Ví dụ](examples/hello.py), [chính sách và duyệt](examples/policy.py), [phiên và bộ nhớ](examples/session.py) và [cấu hình mẫu](examples/aisdk.toml).
 - [Phân tích mã nguồn mở cho AIsdk](docs/phan-tich-ma-nguon-mo.md): các SDK agent và thư viện hiện có, ma trận phủ 33 bài toán, khuyến nghị.
 - [Plugin và prompt cache trong các harness](docs/harness-plugin-va-prompt-cache.md): Codex CLI, opencode, DeepSeek Harness và các harness khác lưu, quản lý plugin và tối ưu prompt cache ra sao.
 

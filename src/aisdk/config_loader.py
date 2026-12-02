@@ -10,22 +10,30 @@ from typing import Any, AsyncIterator, Mapping, Optional, Sequence, Union
 
 from pydantic import ValidationError
 
+from aisdk.adapters.filememory import FileMemoryStore
+from aisdk.adapters.filesession import FileSessionStore
 from aisdk.adapters.mcp import McpServer
 from aisdk.contract.config import AgentConfig
 from aisdk.contract.errors import ConfigError
 from aisdk.contract.model import split_model
-from aisdk.core.agent import Agent
+from aisdk.core.agent import Agent, current_session
 from aisdk.core.approval import make_ask
 from aisdk.core.cache import CacheMiddleware, PricingMiddleware
 from aisdk.core.fallback import FallbackMiddleware
+from aisdk.core.context import context_middleware
 from aisdk.core.guards import guards_middleware
-from aisdk.core.pipeline import Middleware
+from aisdk.core.memory import memory_tools
+from aisdk.core.pipeline import Middleware, compose
 from aisdk.core.policy import policy_middleware
 from aisdk.core.retry import RetryMiddleware
+from aisdk.core.runner import ModelRouter
+from aisdk.core.skills import discover_skills, load_rules, skill_tools, skills_system
 from aisdk.core.tools import function_tool
 from aisdk.ports.approval import Approver
 from aisdk.ports.clock import Clock
+from aisdk.ports.memory import MemoryStore
 from aisdk.ports.model import ModelProvider
+from aisdk.ports.session import SessionStore
 from aisdk.ports.tools import Tool
 from aisdk.ports.tracer import Tracer
 from aisdk.registry import Registry
@@ -101,7 +109,8 @@ def _tool_from(reference: str) -> Tool:
 def build_agent(config: AgentConfig, *, providers: Sequence[ModelProvider] = (), tools: Sequence[Tool] = (),
                 tracers: Sequence[Tracer] = (), middleware: Sequence[Middleware] = (),
                 tool_middleware: Sequence[Middleware] = (), clock: Optional[Clock] = None,
-                registry: Optional[Registry] = None, approver: Optional[Approver] = None) -> Agent:
+                registry: Optional[Registry] = None, approver: Optional[Approver] = None,
+                session_store: Optional[SessionStore] = None, memory_store: Optional[MemoryStore] = None) -> Agent:
     """An agent from a configuration.
 
     The providers that the models of the configuration need are taken from ``providers`` first and the registry after.
@@ -112,19 +121,27 @@ def build_agent(config: AgentConfig, *, providers: Sequence[ModelProvider] = (),
 
     ``approver`` answers the calls a policy rule marks ``ask``. With none, those calls are denied.
 
+    Sessions, memory, context and instructions: ``session_store`` and ``memory_store`` replace the file stores that
+    ``session.dir`` and ``memory.dir`` would make. With ``context.strategy`` set, the model middleware gets the compaction
+    in front of the fallback chain, so a summary's cost reaches the usage of the answer. Rules files and skill folders are
+    read here, relative to the working directory, and a wrong path is a ``ConfigError`` now, not in the middle of a run.
+
     A configuration with MCP servers cannot be built here, because starting them needs an event loop: use ``open_agent``.
     """
     if config.mcp:
         raise ConfigError("this configuration starts MCP servers, which needs an event loop: "
                           "use `async with open_agent(config) as agent:` instead of build_agent")
-    return _build(config, providers, tools, tracers, middleware, tool_middleware, clock, registry, approver)
+    return _build(config, providers, tools, tracers, middleware, tool_middleware, clock, registry, approver,
+                  session_store, memory_store)
 
 
 @asynccontextmanager
 async def open_agent(config: AgentConfig, *, providers: Sequence[ModelProvider] = (), tools: Sequence[Tool] = (),
                      tracers: Sequence[Tracer] = (), middleware: Sequence[Middleware] = (),
                      tool_middleware: Sequence[Middleware] = (), clock: Optional[Clock] = None,
-                     registry: Optional[Registry] = None, approver: Optional[Approver] = None) -> AsyncIterator[Agent]:
+                     registry: Optional[Registry] = None, approver: Optional[Approver] = None,
+                     session_store: Optional[SessionStore] = None,
+                     memory_store: Optional[MemoryStore] = None) -> AsyncIterator[Agent]:
     """Like ``build_agent``, and also starts the MCP servers of the configuration and stops them on the way out.
 
     Their tools join the agent as ``<server>__<tool>``, so the policy, the approver and the guards apply to them.
@@ -138,7 +155,7 @@ async def open_agent(config: AgentConfig, *, providers: Sequence[ModelProvider] 
             await server.start()
         mcp_tools = [tool for server in servers for tool in server.tools()]
         yield _build(config, providers, [*tools, *mcp_tools], tracers, middleware, tool_middleware, clock, registry,
-                     approver)
+                     approver, session_store, memory_store)
     finally:
         for server in reversed(servers):
             await server.close()
@@ -146,7 +163,8 @@ async def open_agent(config: AgentConfig, *, providers: Sequence[ModelProvider] 
 
 def _build(config: AgentConfig, providers: Sequence[ModelProvider], tools: Sequence[Tool],
            tracers: Sequence[Tracer], middleware: Sequence[Middleware], tool_middleware: Sequence[Middleware],
-           clock: Optional[Clock], registry: Optional[Registry], approver: Optional[Approver]) -> Agent:
+           clock: Optional[Clock], registry: Optional[Registry], approver: Optional[Approver],
+           session_store: Optional[SessionStore] = None, memory_store: Optional[MemoryStore] = None) -> Agent:
     registry = registry or Registry()
     given = {p.provider_id: p for p in providers}
     for model in (config.model, *config.fallback):
@@ -156,6 +174,14 @@ def _build(config: AgentConfig, providers: Sequence[ModelProvider], tools: Seque
         if name not in given:
             given[name] = registry.create(name)
     stack: list[Middleware] = list(middleware)
+    if config.context.strategy != "none":
+        summarizer = None
+        if config.context.strategy == "summarize":  # a summary is a model call: retried and priced like the others
+            summary_stack: list[Middleware] = [RetryMiddleware(config.retry, clock)]
+            if config.prices:
+                summary_stack.append(PricingMiddleware(config.prices))
+            summarizer = compose(summary_stack, ModelRouter(list(given.values())).route)
+        stack.append(context_middleware(config.context, summarizer))
     if config.fallback:
         stack.append(FallbackMiddleware(config.fallback))
     stack.append(RetryMiddleware(config.retry, clock))
@@ -168,7 +194,20 @@ def _build(config: AgentConfig, providers: Sequence[ModelProvider], tools: Seque
         ask = make_ask(approver, policy.approval_timeout_s) if approver is not None else None
         tool_stack.append(policy_middleware(policy, ask))
     tool_stack.append(guards_middleware(policy))
-    return Agent(model=config.model, providers=list(given.values()),
-                 tools=[*tools, *(_tool_from(reference) for reference in config.tools)], system=config.system,
+
+    sessions = session_store or (FileSessionStore(config.session.dir, clock) if config.session.dir else None)
+    memory = memory_store or (FileMemoryStore(config.memory.dir, clock) if config.memory.dir else None)
+    all_tools = [*tools, *(_tool_from(reference) for reference in config.tools)]
+    if memory is not None and config.memory.tools:
+        all_tools += memory_tools(memory, clock=clock, default_ttl_days=config.memory.default_ttl_days,
+                                  session_id=current_session.get)
+    extra_system = list(load_rules(config.instructions.rules))
+    skills = discover_skills(config.instructions.skills)
+    listing = skills_system(skills)
+    if listing is not None:
+        extra_system.append(listing)
+    all_tools += skill_tools(skills)
+    return Agent(model=config.model, providers=list(given.values()), tools=all_tools, system=config.system,
                  budget=config.budget, middleware=stack, tool_middleware=tool_stack, tracers=tracers,
-                 clock=clock, stream=config.stream, max_tokens=config.max_tokens, tool_search=config.tool_search)
+                 clock=clock, stream=config.stream, max_tokens=config.max_tokens, tool_search=config.tool_search,
+                 extra_system=extra_system, session_store=sessions, memory=memory, recall=config.memory.recall)

@@ -1,5 +1,7 @@
 """The command line: ``aisdk init`` writes a sample configuration, ``aisdk run`` runs an agent from one.
 
+``aisdk run --session ID`` carries on a saved conversation; ``aisdk memory list|forget`` looks after the saved notes.
+
 Exit codes of ``run``: 0 the run completed, 1 it failed (or the setup is wrong), 2 it stopped on the budget.
 """
 import argparse
@@ -10,10 +12,12 @@ from pathlib import Path
 from typing import Optional, Sequence, TextIO
 
 from aisdk import __version__
+from aisdk.adapters.filememory import FileMemoryStore
 from aisdk.config_loader import build_agent, config_from_dict, load_config, open_agent
 from aisdk.contract.config import AgentConfig
 from aisdk.contract.errors import AisdkError, ConfigError
 from aisdk.contract.events import Event, RunResult, TextDelta
+from aisdk.core.memory import describe
 from aisdk.ports.approval import ApprovalDecision, ApprovalRequest, Approver
 from aisdk.ports.tracer import Tracer
 
@@ -137,9 +141,44 @@ def _approver_for(args: argparse.Namespace) -> Approver:
     return TerminalApprover(sys.stdin, sys.stderr)
 
 
-async def _run_with_mcp(config: AgentConfig, task: str, tracers: Sequence[Tracer], approver: Approver) -> RunResult:
+async def _run_with_mcp(config: AgentConfig, task: str, tracers: Sequence[Tracer], approver: Approver,
+                        session: Optional[str] = None) -> RunResult:
     async with open_agent(config, tracers=tracers, approver=approver) as agent:
-        return await agent.run(task)
+        return await agent.run(task, **_session_kwargs(session))
+
+
+def _session_kwargs(session: Optional[str]) -> dict:
+    return {"session": session} if session else {}
+
+
+def _memory_store(args: argparse.Namespace) -> FileMemoryStore:
+    config = _config_for(args)
+    if not config.memory.dir:
+        raise ConfigError("the configuration has no [memory] dir: there is no memory to look at")
+    return FileMemoryStore(config.memory.dir)
+
+
+def _memory(args: argparse.Namespace) -> int:
+    try:
+        store = _memory_store(args)
+        if args.memory_command == "forget":
+            if asyncio.run(store.delete(args.id)):
+                print(f"forgot {args.id}")
+                return 0
+            print(f"there is no note with id {args.id!r}", file=sys.stderr)
+            return 1
+        items = asyncio.run(store.list())
+    except AisdkError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps([i.model_dump(mode="json") for i in items], ensure_ascii=False, indent=2))
+    else:
+        for item in items:
+            print(describe(item))
+        if not items:
+            print("no notes", file=sys.stderr)
+    return 0
 
 
 def _run(args: argparse.Namespace) -> int:
@@ -149,10 +188,10 @@ def _run(args: argparse.Namespace) -> int:
         config = config.model_copy(update={"stream": config.stream or args.stream})
         approver = _approver_for(args)
         if config.mcp:  # starting the servers needs the event loop the run uses
-            result = asyncio.run(_run_with_mcp(config, args.task, [live] if live else (), approver))
+            result = asyncio.run(_run_with_mcp(config, args.task, [live] if live else (), approver, args.session))
         else:
             agent = build_agent(config, tracers=[live] if live else (), approver=approver)
-            result = asyncio.run(agent.run(args.task))
+            result = asyncio.run(agent.run(args.task, **_session_kwargs(args.session)))
     except AisdkError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
@@ -185,6 +224,16 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--approval", choices=["ask", "allow", "deny"], default="ask",
                      help="what to do with a tool call the policy marks `ask`: ask at the terminal (the default; "
                           "refused when there is no terminal), approve all, or refuse all")
+    run.add_argument("--session", metavar="ID", help="carry on the saved conversation with this id, and save it again "
+                                                     "(needs [session] dir in the configuration)")
+    memory = commands.add_parser("memory", help="look at the agent's saved notes")
+    memory.add_argument("--config", default=DEFAULT_CONFIG, help=f"the configuration file (default {DEFAULT_CONFIG})")
+    memory.add_argument("--model", help=argparse.SUPPRESS)
+    memory_commands = memory.add_subparsers(dest="memory_command", required=True)
+    listing = memory_commands.add_parser("list", help="list the notes, newest first")
+    listing.add_argument("--json", action="store_true", help="print them as JSON")
+    forget = memory_commands.add_parser("forget", help="delete a note")
+    forget.add_argument("id", help="the id shown by `aisdk memory list`")
     return parser
 
 
@@ -196,5 +245,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return _init(args)
     if args.command == "run":
         return _run(args)
+    if args.command == "memory":
+        args.json = getattr(args, "json", False)
+        return _memory(args)
     parser.print_help()
     return 2
