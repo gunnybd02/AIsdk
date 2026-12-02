@@ -1,0 +1,28 @@
+# AIsdk configuration. Change the model here, not in your code.
+model = "anthropic/claude-sonnet-5-5"      # provider/name; the key is read from ANTHROPIC_API_KEY
+# fallback = ["openai/some-model"]         # tried in order when the model above fails for good
+system = "You are a careful assistant."
+max_tokens = 4096
+stream = false
+# tools = ["my_tools:search_orders"]       # module:function; a plain function becomes a tool
+
+[budget]                                   # a run stops at the first cap it reaches
+max_steps = 25
+# max_tokens = 200000
+# max_seconds = 120
+# max_usd = 0.50                           # needs a price for the model, below
+
+[cache]
+mode = "auto"                              # "none" turns prompt caching off
+ttl = "5m"                                 # "1h" keeps a prefix longer, and costs more to write
+
+[retry]
+max_attempts = 3
+base_delay_s = 0.5
+max_delay_s = 30.0
+timeout_s = 60.0
+
+# Prices change often and the SDK ships none. Put the ones from your provider's page; these numbers are an example.
+# [prices."anthropic/claude-sonnet-5-5"]
+# input_per_mtok = 1.0
+# output_per_mtok = 5.0
