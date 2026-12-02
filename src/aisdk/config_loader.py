@@ -177,12 +177,18 @@ def _build(config: AgentConfig, providers: Sequence[ModelProvider], tools: Seque
            run_store: Optional[RunStore] = None) -> Agent:
     registry = registry or Registry()
     given = {p.provider_id: p for p in providers}
+    used = set()
     for model in (config.model, *config.fallback):
         name = split_model(model)[0]
         if not name:
             raise ConfigError(f"the model {model!r} must be written provider/name")
+        used.add(name)
         if name not in given:
-            given[name] = registry.create(name)
+            given[name] = registry.create(name, config.provider_options.get(name))
+    unused = sorted(set(config.provider_options) - used)
+    if unused:
+        raise ConfigError(f"provider_options names {', '.join(unused)}, but no model of the configuration uses "
+                          f"{'it' if len(unused) == 1 else 'them'} (the models use: {', '.join(sorted(used))})")
     stack: list[Middleware] = list(middleware)
     if config.context.strategy != "none":
         summarizer = None

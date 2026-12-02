@@ -29,14 +29,14 @@ def test_the_built_in_providers_are_made_by_name(monkeypatch):
     r = registry()
     assert isinstance(r.create("anthropic"), AnthropicProvider)
     assert isinstance(r.create("echo"), EchoModel)
-    assert r.names() == ["anthropic", "echo"]
+    assert r.names() == ["anthropic", "echo", "openai", "openrouter"]
 
 
 def test_a_provider_that_another_package_registers_is_found_and_made():
     r = registry(EntryPoint("acme", lambda: FakeModel([text_response("hi")], provider_id="acme")))
     provider = r.create("acme")
     assert provider.provider_id == "acme"
-    assert r.names() == ["acme", "anthropic", "echo"]
+    assert r.names() == ["acme", "anthropic", "echo", "openai", "openrouter"]
 
 
 def test_the_caller_wins_over_the_built_in_ones_and_the_built_in_ones_win_over_other_packages(monkeypatch):
