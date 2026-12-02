@@ -24,7 +24,7 @@ from aisdk.core.loop import (
 from aisdk.core.pipeline import Middleware, compose, emit, event_sink
 from aisdk.ports.clock import Clock
 from aisdk.ports.model import ModelProvider
-from aisdk.ports.tools import Closable, Tool
+from aisdk.ports.tools import Closable, Tool, ToolSelector
 from aisdk.ports.tracer import Tracer
 
 
@@ -96,11 +96,12 @@ class Runner:
     def __init__(self, *, router: ModelRouter, model: str, system: tuple[TextPart, ...], tools: Sequence[Tool],
                  budget: Budget, clock: Clock, tracers: Sequence[Tracer], stream: bool, max_tokens: int,
                  session_id: Optional[str], model_middleware: Sequence[Middleware],
-                 tool_middleware: Sequence[Middleware]) -> None:
+                 tool_middleware: Sequence[Middleware], tool_selector: Optional[ToolSelector] = None) -> None:
         self._model = model
         self._system = system
         self._tools: Mapping[str, Tool] = {tool.spec.name: tool for tool in tools}
         self._tool_specs: tuple[ToolSpec, ...] = tuple(tool.spec for tool in tools)
+        self._tool_selector = tool_selector
         self._budget = budget
         self._clock = clock
         self._tracers = tuple(tracers)
@@ -160,8 +161,10 @@ class Runner:
 
             if isinstance(effect, CallModel):
                 yield publish(ModelRequested(step=effect.step, model=self._model))
+                shown = (self._tool_selector.visible(state.messages) if self._tool_selector is not None
+                         else self._tool_specs)
                 request = ModelRequest(model=self._model, messages=state.messages, system=self._system,
-                                       tools=self._tool_specs, max_tokens=self._max_tokens, stream=self._stream,
+                                       tools=shown, max_tokens=self._max_tokens, stream=self._stream,
                                        cache_key=self._session_id or run_id)
                 outcome = _Outcome()
                 async for event in self._drive(self._model_call(request), cancel, outcome):
