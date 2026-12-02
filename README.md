@@ -1,0 +1,104 @@
+# AIsdk
+
+AIsdk là lớp nằm trong code của từng agent. Nó lo cho một agent chạy đúng, an toàn và quan sát được.
+
+## SDK và nền tảng
+
+| | AIsdk | Nền tảng |
+|---|---|---|
+| Nằm ở đâu | Trong code của từng agent | Ở cấp toàn công ty |
+| Lo việc gì | Một agent chạy đúng, an toàn và quan sát được | Việc chung cho mọi agent, như sổ đăng ký agent và tuân thủ |
+
+Việc nào thuộc nền tảng thì AIsdk không làm.
+
+## Trạng thái
+
+Repo mới có bản mô tả phạm vi này. Chưa có code, chưa chọn ngôn ngữ, chưa có API hay cách cài đặt.
+
+## Phạm vi: 33 bài toán
+
+AIsdk cần giải 33 bài toán, chia thành 8 nhóm. Cột **Mã** giữ nguyên mã tham chiếu của từng bài toán; dấu — là chưa có mã.
+
+| Nhóm | Bài toán |
+|---|---|
+| [Kết nối model](#kết-nối-model) | 1–6 |
+| [Công cụ](#công-cụ) | 7–11 |
+| [Vòng lặp agent](#vòng-lặp-agent) | 12–15 |
+| [Ngữ cảnh và bộ nhớ](#ngữ-cảnh-và-bộ-nhớ) | 16–21 |
+| [Độ bền](#độ-bền) | 22–23 |
+| [An toàn](#an-toàn) | 24–27 |
+| [Quan sát và kiểm thử](#quan-sát-và-kiểm-thử) | 28–30 |
+| [Tích hợp](#tích-hợp) | 31–33 |
+
+### Kết nối model
+
+| # | Bài toán | SDK cần cung cấp | Mã |
+|---|---|---|---|
+| 1 | Đổi model hoặc nhà cung cấp mà không sửa code | Một giao diện chung cho mọi nhà cung cấp, chọn model bằng cấu hình | C2, H2 |
+| 2 | Hiện câu trả lời ngay khi model đang sinh | Truyền phản hồi từng phần (streaming), gồm cả lời gọi công cụ | J1 |
+| 3 | Nhận dữ liệu có cấu trúc thay vì văn bản tự do | Ép đầu ra theo schema, tự kiểm tra và yêu cầu sửa khi sai | A2 |
+| 4 | Xử lý ảnh, tệp, âm thanh | Kiểu dữ liệu chung cho đầu vào và đầu ra nhiều dạng | — |
+| 5 | Lời gọi model lỗi, bị giới hạn tốc độ hoặc nhà cung cấp sập | Thử lại có giãn cách, hết thời gian chờ, chuỗi model dự phòng | I6 |
+| 6 | Biết mỗi lần gọi tốn bao nhiêu | Trả số token và chi phí theo từng lời gọi, cộng dồn theo lần chạy | E1 |
+
+### Công cụ
+
+| # | Bài toán | SDK cần cung cấp | Mã |
+|---|---|---|---|
+| 7 | Cho model gọi hàm của mình | Khai báo công cụ kèm schema, tự chạy và trả kết quả về cho model | — |
+| 8 | Dùng công cụ có sẵn ở nơi khác | Client cho giao thức nối công cụ chuẩn mở | H2 |
+| 9 | Quá nhiều công cụ làm đầy ngữ cảnh | Nạp mô tả công cụ khi cần, tìm công cụ theo nhu cầu | A1 |
+| 10 | Công cụ nguy hiểm phải có người duyệt | Tạm dừng trước khi gọi, chờ duyệt, chạy tiếp hoặc huỷ | C3 |
+| 11 | Chạy mã do model viết | Chạy trong hộp cát, giới hạn tệp và mạng | G2 |
+
+### Vòng lặp agent
+
+| # | Bài toán | SDK cần cung cấp | Mã |
+|---|---|---|---|
+| 12 | Agent tự làm nhiều bước | Vòng lặp gọi model, gọi công cụ, xem kết quả, có điều kiện dừng | A4 |
+| 13 | Agent chạy mãi không dừng | Trần số bước, token, thời gian và chi phí cho mỗi lần chạy | I5 |
+| 14 | Chia việc cho nhiều agent | Agent con, chuyển giao việc giữa các agent, gom kết quả | A4, H3 |
+| 15 | Agent của các bên khác nhau nói chuyện với nhau | Hỗ trợ giao thức agent với agent, xác thực hai phía | G9 |
+
+### Ngữ cảnh và bộ nhớ
+
+| # | Bài toán | SDK cần cung cấp | Mã |
+|---|---|---|---|
+| 16 | Hội thoại dài vượt giới hạn ngữ cảnh | Nén, tóm tắt hoặc cắt lịch sử theo chiến lược chọn được | A1 |
+| 17 | Chi phí cao vì gửi lại cùng một nội dung | Sắp ngữ cảnh để tận dụng cache, báo tỉ lệ trúng cache | E2 |
+| 18 | Nhớ hội thoại qua nhiều lần gọi | Lưu phiên vào kho có thể thay (bộ nhớ, cơ sở dữ liệu) | — |
+| 19 | Nhớ lâu dài giữa các phiên | Bộ nhớ dài hạn có nguồn gốc, hạn dùng, xem, sửa và xoá | A3, G8 |
+| 20 | Lấy tri thức nội bộ đúng quyền người hỏi | Truy hồi có lọc theo quyền của người dùng | B8 |
+| 21 | Nạp rules và skills dùng chung | Đọc tệp chỉ dẫn và skill theo chuẩn mở, nạp khi cần | D1 |
+
+### Độ bền
+
+| # | Bài toán | SDK cần cung cấp | Mã |
+|---|---|---|---|
+| 22 | Lần chạy dài bị gián đoạn | Lưu trạng thái sau mỗi bước, chạy tiếp không lặp hành động đã xong | I1 |
+| 23 | Người dùng muốn dừng giữa chừng | Huỷ giữa chừng và dọn dẹp tài nguyên | K4 |
+
+### An toàn
+
+| # | Bài toán | SDK cần cung cấp | Mã |
+|---|---|---|---|
+| 24 | Đầu vào chứa chỉ dẫn độc hại | Đánh dấu nội dung không tin cậy, chặn ở lớp kiểm tra đầu vào | G3 |
+| 25 | Đầu ra lộ bí mật hoặc dữ liệu nhạy cảm | Kiểm tra và che đầu ra trước khi trả về hoặc gọi công cụ | G7 |
+| 26 | Gọi công cụ thay mặt người dùng | Uỷ quyền có thời hạn ngắn, không giữ bí mật thật trong agent | G1, G5 |
+| 27 | Áp chính sách công ty lên mọi lời gọi | Móc (hook, middleware) trước và sau mỗi lời gọi model và công cụ | G6 |
+
+### Quan sát và kiểm thử
+
+| # | Bài toán | SDK cần cung cấp | Mã |
+|---|---|---|---|
+| 28 | Xem agent đã làm gì | Xuất vết chạy theo chuẩn mở, ghi model, công cụ, token, lỗi | F1 |
+| 29 | Kiểm thử mà không tốn tiền gọi model thật | Model giả, ghi lại và phát lại lần chạy | F3 |
+| 30 | Đo chất lượng agent | Công cụ chạy bộ đánh giá và gắn điểm vào vết chạy | F2 |
+
+### Tích hợp
+
+| # | Bài toán | SDK cần cung cấp | Mã |
+|---|---|---|---|
+| 31 | Hiện tiến trình agent trên giao diện | Đẩy luồng sự kiện lên UI: chữ, bước, lời gọi công cụ, xin duyệt | J1 |
+| 32 | Chạy ở nhiều môi trường | Chạy được trên máy chủ, serverless, edge, container | H2 |
+| 33 | Nâng cấp SDK không làm hỏng agent | Kiểu dữ liệu chặt, giao diện ổn định, lộ trình ngừng hỗ trợ rõ ràng | D5 |
