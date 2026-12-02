@@ -13,7 +13,7 @@ Việc nào thuộc nền tảng thì AIsdk không làm.
 
 ## Trạng thái
 
-**Lát 1, 2 và 3 (bản `0.1.0.dev0`, chưa ổn định).** Viết bằng Python từ 3.11.
+**Lát 1, 2, 3 và 4 (bản `0.1.0.dev0`, chưa ổn định).** Viết bằng Python từ 3.11.
 
 - **Lát 1, lõi chạy agent:** vòng lặp có ngân sách, huỷ và công cụ; hook trước và sau mỗi lời gọi; thử lại, hết giờ và chuỗi
   model dự phòng; chính sách prompt cache theo từng hãng và chuẩn hoá token, chi phí; adapter Anthropic; vết
@@ -25,14 +25,17 @@ Việc nào thuộc nền tảng thì AIsdk không làm.
   sửa hội thoại bị cắt giữa lượt; nén ngữ cảnh khi quá dài (xoá kết quả công cụ cũ, cắt cửa sổ, hoặc tóm tắt) mà không đổi
   thứ đã lưu và giữ được cache; bộ nhớ dài hạn có nguồn gốc và hạn dùng, công cụ `memory_*` và nhớ lại ở đầu lần chạy; tệp
   rules và skills nạp dần.
+- **Lát 4, chạy bền:** lưu checkpoint sau mỗi bước và mỗi kết quả công cụ (kho bộ nhớ hoặc tệp, ghi nguyên tử, báo xung
+  đột); `resume` chạy tiếp một lần chạy đã chết mà không lặp công cụ đã xong (công cụ dở dang mặc định báo lỗi chứ không lặp);
+  lời gọi cần duyệt tạm dừng lần chạy (`paused`) để tắt tiến trình, duyệt sau bằng `resume`.
 
-Phủ các bài toán 1, 2, 5, 6, 7, 8, 9, 10, 12, 13, 16, 17, 18, 19, 21, 23, 27 và 28; làm một phần bài 24 và 25 (đánh dấu không tin cậy và che bí mật bằng mẫu, chưa có kiểm tra đầu vào bằng model), và bài
-29 (có model giả, chưa ghi và phát lại). Chưa có chạy bền, hộp cát và A2A.
+Phủ các bài toán 1, 2, 5, 6, 7, 8, 9, 10, 12, 13, 16, 17, 18, 19, 21, 22, 23, 27 và 28; làm một phần bài 24 và 25 (đánh dấu không tin cậy và che bí mật bằng mẫu, chưa có kiểm tra đầu vào bằng model), và bài
+29 (có model giả, chưa ghi và phát lại). Chưa có hộp cát, nhiều agent và A2A.
 
 Chưa thử với API Anthropic thật hay máy chủ MCP của bên thứ ba (cần khoá hoặc cài thêm); các test dùng phản hồi dựng sẵn và
 một máy chủ MCP giả chạy thật qua stdio. Chưa có tệp LICENSE (dự kiến Apache-2.0). Các quyết định thiết kế nằm trong
-[ADR 0001](docs/adr/0001-kien-truc.md), [ADR 0002](docs/adr/0002-chinh-sach-duyet-mcp.md) và
-[ADR 0003](docs/adr/0003-phien-nen-bo-nho.md).
+[ADR 0001](docs/adr/0001-kien-truc.md), [ADR 0002](docs/adr/0002-chinh-sach-duyet-mcp.md),
+[ADR 0003](docs/adr/0003-phien-nen-bo-nho.md) và [ADR 0004](docs/adr/0004-chay-ben.md).
 
 ## Bắt đầu nhanh
 
@@ -108,12 +111,29 @@ skills = ["skills"]                   # thư mục có SKILL.md: system chỉ li
 
 `aisdk memory list` và `aisdk memory forget ID` xem và xoá ghi chú. Xem [`examples/session.py`](examples/session.py).
 
+Chạy bền cũng tắt mặc định:
+
+```toml
+[durable]
+dir = ".aisdk/runs"                   # có thư mục này thì mỗi lần chạy có checkpoint, và lời gọi `ask` tạm dừng lần chạy
+unfinished = "fail"                   # lời gọi đã bắt đầu mà chưa có kết quả khi chết: "fail" (báo lỗi, không lặp) | "rerun"
+```
+
+```bash
+aisdk run "gửi báo cáo cho Ana" --durable   # dừng ở lời gọi cần duyệt, thoát với mã 3 và nói cách đi tiếp
+aisdk runs                                  # liệt kê các lần chạy đã lưu
+aisdk resume ID --approve call_1            # hoặc --deny call_1; chạy tiếp từ checkpoint, không lặp việc đã xong
+```
+
+Trong code: `agent.resume(run_id, decisions={"call_1": True})`. Xem [`examples/durable.py`](examples/durable.py).
+
 ## Tài liệu
 
 - [ADR 0001: kiến trúc của lõi](docs/adr/0001-kien-truc.md): cổng và bộ chuyển, vòng lặp thuần, một luồng sự kiện, pipeline hook.
 - [ADR 0002: chính sách công cụ, duyệt và MCP](docs/adr/0002-chinh-sach-duyet-mcp.md): luật tất định, cổng người duyệt, bảo vệ kết quả, client MCP, tìm công cụ.
 - [ADR 0003: phiên, nén ngữ cảnh, bộ nhớ, rules và skills](docs/adr/0003-phien-nen-bo-nho.md): kho phiên và xung đột, sửa lượt bị cắt, nén giữ cache, tóm tắt tính vào usage, bộ nhớ có nguồn gốc, skills nạp dần.
-- [Ví dụ](examples/hello.py), [chính sách và duyệt](examples/policy.py), [phiên và bộ nhớ](examples/session.py) và [cấu hình mẫu](examples/aisdk.toml).
+- [ADR 0004: chạy bền, chạy tiếp và tạm dừng chờ duyệt](docs/adr/0004-chay-ben.md): checkpoint và nhật ký công cụ, không lặp việc đã xong, công cụ dở dang, tạm dừng bền, xung đột phiên bản.
+- [Ví dụ](examples/hello.py), [chính sách và duyệt](examples/policy.py), [phiên và bộ nhớ](examples/session.py), [chạy bền](examples/durable.py) và [cấu hình mẫu](examples/aisdk.toml).
 - [Phân tích mã nguồn mở cho AIsdk](docs/phan-tich-ma-nguon-mo.md): các SDK agent và thư viện hiện có, ma trận phủ 33 bài toán, khuyến nghị.
 - [Plugin và prompt cache trong các harness](docs/harness-plugin-va-prompt-cache.md): Codex CLI, opencode, DeepSeek Harness và các harness khác lưu, quản lý plugin và tối ưu prompt cache ra sao.
 
