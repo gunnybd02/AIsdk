@@ -1,0 +1,144 @@
+"""Events: the one stream every step of a run is written to.
+
+Traces, a UI, a replay and cost numbers all read this stream; nothing has a path of its own. The runner stamps ``seq``
+(increasing from 1), ``ts`` and ``run_id``; code that creates an event elsewhere (a middleware) leaves them at their
+defaults and the runner fills them in.
+"""
+from typing import Annotated, Any, Literal, Optional, Union
+
+from pydantic import Field
+
+from aisdk.contract.messages import Frozen, Message
+from aisdk.contract.model import StopReason
+from aisdk.contract.usage import Usage
+
+RunStop = Literal["completed", "budget", "cancelled", "error"]
+BudgetKind = Literal["steps", "tokens", "seconds", "usd"]
+
+
+class EventBase(Frozen):
+    """Fields every event has."""
+
+    seq: int = 0
+    ts: float = 0.0
+    run_id: str = ""
+
+
+class RunStarted(EventBase):
+    """A run began."""
+
+    type: Literal["run_started"] = "run_started"
+    task: str = ""
+
+
+class ModelRequested(EventBase):
+    """A model call is about to be made."""
+
+    type: Literal["model_requested"] = "model_requested"
+    step: int
+    model: str
+
+
+class TextDelta(EventBase):
+    """A piece of text of an answer being streamed."""
+
+    type: Literal["text_delta"] = "text_delta"
+    text: str
+
+
+class ToolCallDelta(EventBase):
+    """A piece of a tool call being streamed."""
+
+    type: Literal["tool_call_delta"] = "tool_call_delta"
+    index: int
+    call_id: Optional[str] = None
+    name: Optional[str] = None
+    arguments_delta: str = ""
+
+
+class ModelResponded(EventBase):
+    """A model call returned. ``model`` is the model that really answered, after any fallback."""
+
+    type: Literal["model_responded"] = "model_responded"
+    step: int
+    model: str
+    stop_reason: StopReason
+    usage: Usage
+
+
+class Retrying(EventBase):
+    """A model call failed and will be tried again."""
+
+    type: Literal["retrying"] = "retrying"
+    attempt: int
+    delay_s: float
+    error: str
+
+
+class ModelFallback(EventBase):
+    """A model gave up and the next model of the chain takes over."""
+
+    type: Literal["model_fallback"] = "model_fallback"
+    from_model: str
+    to_model: str
+    reason: str
+
+
+class ToolRequested(EventBase):
+    """The model asked for a tool and it is about to run."""
+
+    type: Literal["tool_requested"] = "tool_requested"
+    call_id: str
+    name: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+class ToolReturned(EventBase):
+    """A tool finished, with a result or an error."""
+
+    type: Literal["tool_returned"] = "tool_returned"
+    call_id: str
+    name: str
+    is_error: bool
+    duration_s: float = 0.0
+
+
+class BudgetExceeded(EventBase):
+    """A cap of the budget was reached. ``used`` is None when the cap cannot be checked (cost with no price)."""
+
+    type: Literal["budget_exceeded"] = "budget_exceeded"
+    kind: BudgetKind
+    limit: float
+    used: Optional[float] = None
+
+
+class RunFinished(EventBase):
+    """The run ended, and why."""
+
+    type: Literal["run_finished"] = "run_finished"
+    stop: RunStop
+    text: str = ""
+    usage: Usage = Field(default_factory=Usage)
+    error: Optional[str] = None
+
+
+Event = Annotated[
+    Union[
+        RunStarted, ModelRequested, TextDelta, ToolCallDelta, ModelResponded, Retrying, ModelFallback,
+        ToolRequested, ToolReturned, BudgetExceeded, RunFinished,
+    ],
+    Field(discriminator="type"),
+]
+
+
+class RunResult(Frozen):
+    """The outcome of a run: the final text, why it stopped, what it used, and the whole record."""
+
+    run_id: str
+    stop: RunStop
+    text: str
+    usage: Usage
+    steps: int
+    messages: tuple[Message, ...]
+    events: tuple[Event, ...]
+    error: Optional[str] = None

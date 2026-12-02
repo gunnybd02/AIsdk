@@ -13,10 +13,46 @@ Việc nào thuộc nền tảng thì AIsdk không làm.
 
 ## Trạng thái
 
-Repo mới có bản mô tả phạm vi này. Chưa có code, chưa chọn ngôn ngữ, chưa có API hay cách cài đặt.
+**Lát 1 (bản `0.1.0.dev0`, chưa ổn định).** Viết bằng Python từ 3.11. Đã có lõi chạy agent: vòng lặp có ngân sách, huỷ và
+công cụ; hook trước và sau mỗi lời gọi; thử lại, hết giờ và chuỗi model dự phòng; chính sách prompt cache theo từng hãng và
+chuẩn hoá token, chi phí; adapter Anthropic; vết OpenTelemetry; model giả để kiểm thử. Phủ các bài toán 1, 2, 5, 6, 7, 12, 13,
+23, 27 và 28; làm một phần bài 17 (chính sách cache và báo tỉ lệ trúng, chưa nén ngữ cảnh) và bài 29 (có model giả, chưa ghi và
+phát lại). Chưa có MCP, duyệt công cụ, kho phiên, bộ nhớ, chạy bền, hộp cát và A2A.
+
+Chưa thử với API Anthropic thật (cần khoá); các test dùng phản hồi dựng sẵn. Chưa có tệp LICENSE (dự kiến Apache-2.0).
+Các quyết định thiết kế nằm trong [ADR 0001](docs/adr/0001-kien-truc.md).
+
+## Bắt đầu nhanh
+
+```bash
+pip install -e ".[dev]"            # thêm ,otel hoặc ,yaml khi cần
+python examples/hello.py           # một agent có công cụ, chạy offline với model giả
+aisdk run "xin chào" --model echo/demo   # thử dòng lệnh, không cần khoá
+aisdk init                         # ghi aisdk.toml mẫu; đổi model bằng cách sửa một dòng
+python -m pytest -q                # chạy test
+```
+
+Dùng trong code:
+
+```python
+from aisdk import Agent, function_tool
+from aisdk.adapters.anthropic import AnthropicProvider   # cần ANTHROPIC_API_KEY
+
+@function_tool
+def add(a: int, b: int) -> int:
+    """Add two whole numbers."""
+    return a + b
+
+agent = Agent(model="anthropic/claude-sonnet-5-5", providers=[AnthropicProvider()], tools=[add])
+print(agent.run_sync("2 + 3 bằng mấy?").text)
+```
+
+Hoặc từ cấu hình, để đổi hãng model mà không sửa code: `aisdk.build_agent(aisdk.load_config("aisdk.toml"))`.
 
 ## Tài liệu
 
+- [ADR 0001: kiến trúc của lõi](docs/adr/0001-kien-truc.md): cổng và bộ chuyển, vòng lặp thuần, một luồng sự kiện, pipeline hook.
+- [Ví dụ](examples/hello.py) và [cấu hình mẫu](examples/aisdk.toml).
 - [Phân tích mã nguồn mở cho AIsdk](docs/phan-tich-ma-nguon-mo.md): các SDK agent và thư viện hiện có, ma trận phủ 33 bài toán, khuyến nghị.
 - [Plugin và prompt cache trong các harness](docs/harness-plugin-va-prompt-cache.md): Codex CLI, opencode, DeepSeek Harness và các harness khác lưu, quản lý plugin và tối ưu prompt cache ra sao.
 

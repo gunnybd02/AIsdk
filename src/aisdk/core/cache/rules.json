@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "note": "How each provider caches a prompt. Data, not code: providers change these rules often, so edit this file. A provider that is not listed is left alone: nothing is added to its requests. A kind is 'breakpoints' (the provider caches up to the marked places), 'key' (the provider routes by a cache key) or 'implicit' (the provider caches the stable start of a prompt by itself and needs no help).",
+  "providers": {
+    "anthropic": {"kind": "breakpoints", "max_breakpoints": 4, "ttls": ["5m", "1h"]},
+    "openai": {"kind": "key"},
+    "deepseek": {"kind": "implicit"},
+    "gemini": {"kind": "implicit"}
+  }
+}
