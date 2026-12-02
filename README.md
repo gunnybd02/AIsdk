@@ -15,6 +15,11 @@ Việc nào thuộc nền tảng thì AIsdk không làm.
 
 Repo mới có bản mô tả phạm vi này. Chưa có code, chưa chọn ngôn ngữ, chưa có API hay cách cài đặt.
 
+## Tài liệu
+
+- [Phân tích mã nguồn mở cho AIsdk](docs/phan-tich-ma-nguon-mo.md): các SDK agent và thư viện hiện có, ma trận phủ 33 bài toán, khuyến nghị.
+- [Plugin và prompt cache trong các harness](docs/harness-plugin-va-prompt-cache.md): Codex CLI, opencode, DeepSeek Harness và các harness khác lưu, quản lý plugin và tối ưu prompt cache ra sao.
+
 ## Phạm vi: 33 bài toán
 
 AIsdk cần giải 33 bài toán, chia thành 8 nhóm. Cột **Mã** giữ nguyên mã tham chiếu của từng bài toán; dấu — là chưa có mã.
