@@ -13,7 +13,7 @@ Việc nào thuộc nền tảng thì AIsdk không làm.
 
 ## Trạng thái
 
-**Lát 1 đến 5 (bản `0.1.0.dev0`, chưa ổn định).** Viết bằng Python từ 3.11.
+**Lát 1 đến 6 (bản `0.1.0.dev0`, chưa ổn định).** Viết bằng Python từ 3.11.
 
 - **Lát 1, lõi chạy agent:** vòng lặp có ngân sách, huỷ và công cụ; hook trước và sau mỗi lời gọi; thử lại, hết giờ và chuỗi
   model dự phòng; chính sách prompt cache theo từng hãng và chuẩn hoá token, chi phí; adapter Anthropic; vết
@@ -31,15 +31,19 @@ Việc nào thuộc nền tảng thì AIsdk không làm.
 - **Lát 5, chạy thật với OpenRouter:** adapter cho API tương thích OpenAI (preset `openrouter`, `openai`), ghim host
   (`only`, `allow_fallbacks`) để giữ prompt cache, giữ `reasoning_details` và gửi lại nguyên vẹn, ghi host đã phục vụ mỗi câu trả
   lời, chi phí và cache đọc từ usage; bộ công cụ giả kiểu Claude; 18 ca chạy thật qua OpenRouter (đều đạt, xem ADR 0005).
+- **Lát 6, MCP thật và skills thật:** client MCP nối được server `@modelcontextprotocol/server-filesystem` của bên thứ ba (qua
+  `npx`, không phải sửa client); server công cụ mã chỉ đọc tự viết (`grep` bằng ripgrep, `glob`, `read`, `ls`, `outline`, `bash`
+  hẹp); hai skill thật trong `examples/skills`; một việc tìm hiểu agent loop trên model thật có bảng chi phí và kiểm trích dẫn
+  `path:line` (chín lần chạy, tổng $0,0144; số liệu trong ADR 0006).
 
 Phủ các bài toán 1, 2, 5, 6, 7, 8, 9, 10, 12, 13, 16, 17, 18, 19, 21, 22, 23, 27 và 28; làm một phần bài 24 và 25 (đánh dấu không tin cậy và che bí mật bằng mẫu, chưa có kiểm tra đầu vào bằng model), và bài
 29 (có model giả, chưa ghi và phát lại). Chưa có hộp cát, nhiều agent và A2A.
 
-Đã chạy thật với một model qua OpenRouter (18 ca trong `tests/live`, chỉ chạy khi `AISDK_LIVE=1`). Chưa thử với API Anthropic thật
-hay máy chủ MCP của bên thứ ba; các test còn lại dùng phản hồi dựng sẵn và một máy chủ MCP giả chạy thật qua stdio. Chưa có tệp LICENSE (dự kiến Apache-2.0). Các quyết định thiết kế nằm trong
+Đã chạy thật với một model qua OpenRouter và với một server MCP của bên thứ ba (các ca trong `tests/live`, chỉ chạy khi
+`AISDK_LIVE=1`). Chưa thử với API Anthropic thật; các test còn lại dùng phản hồi dựng sẵn và một máy chủ MCP giả chạy thật qua stdio. Chưa có tệp LICENSE (dự kiến Apache-2.0). Các quyết định thiết kế nằm trong
 [ADR 0001](docs/adr/0001-kien-truc.md), [ADR 0002](docs/adr/0002-chinh-sach-duyet-mcp.md),
-[ADR 0003](docs/adr/0003-phien-nen-bo-nho.md), [ADR 0004](docs/adr/0004-chay-ben.md) và
-[ADR 0005](docs/adr/0005-openrouter-chay-that.md).
+[ADR 0003](docs/adr/0003-phien-nen-bo-nho.md), [ADR 0004](docs/adr/0004-chay-ben.md),
+[ADR 0005](docs/adr/0005-openrouter-chay-that.md) và [ADR 0006](docs/adr/0006-mcp-that-skills-that-chi-phi.md).
 
 ## Bắt đầu nhanh
 
@@ -148,6 +152,29 @@ AISDK_LIVE=1 python -m pytest tests/live -q       # chạy thật, tốn một �
 
 Xem [`examples/openrouter.py`](examples/openrouter.py) (chạy offline) và các số chạy thật trong ADR 0005.
 
+MCP thật và skills thật cho một agent chỉ đọc mã (cấu hình dùng được ngay, chạy từ gốc repo):
+
+```toml
+[[mcp]]                                 # server của bên thứ ba: đọc tệp, liệt kê, cây thư mục
+name = "fs"
+command = ["npx", "-y", "@modelcontextprotocol/server-filesystem", "."]
+
+[[mcp]]                                 # server tự viết: grep (ripgrep), glob, read có số dòng, ls, outline, bash chỉ đọc
+name = "code"
+command = ["python", "-I", "tests/servers/codetools_server.py", "."]
+
+[[policy.rules]]                        # server thật có công cụ ghi: cấm chúng
+tool = "fs__write_file"
+action = "deny"
+
+[instructions]
+skills = ["examples/skills"]            # search-codebase và answer-with-citations: nạp khi model cần
+```
+
+```bash
+AISDK_LIVE=1 python -m pytest tests/live/test_agent_loop_search_live.py -q -s   # việc tìm hiểu agent loop, in bảng chi phí
+```
+
 ## Tài liệu
 
 - [ADR 0001: kiến trúc của lõi](docs/adr/0001-kien-truc.md): cổng và bộ chuyển, vòng lặp thuần, một luồng sự kiện, pipeline hook.
@@ -155,7 +182,8 @@ Xem [`examples/openrouter.py`](examples/openrouter.py) (chạy offline) và các
 - [ADR 0003: phiên, nén ngữ cảnh, bộ nhớ, rules và skills](docs/adr/0003-phien-nen-bo-nho.md): kho phiên và xung đột, sửa lượt bị cắt, nén giữ cache, tóm tắt tính vào usage, bộ nhớ có nguồn gốc, skills nạp dần.
 - [ADR 0004: chạy bền, chạy tiếp và tạm dừng chờ duyệt](docs/adr/0004-chay-ben.md): checkpoint và nhật ký công cụ, không lặp việc đã xong, công cụ dở dang, tạm dừng bền, xung đột phiên bản.
 - [ADR 0005: adapter OpenRouter và lần chạy thật đầu tiên](docs/adr/0005-openrouter-chay-that.md): ghim host, reasoning_details quay vòng, kết quả chạy thật gồm số liệu cache theo host.
-- [Ví dụ](examples/hello.py), [chính sách và duyệt](examples/policy.py), [phiên và bộ nhớ](examples/session.py), [chạy bền](examples/durable.py), [OpenRouter](examples/openrouter.py) và [cấu hình mẫu](examples/aisdk.toml).
+- [ADR 0006: MCP thật, skills thật và chi phí của một việc tìm hiểu mã](docs/adr/0006-mcp-that-skills-that-chi-phi.md): hai server, hai skill, bảng chi phí chín lần chạy có và không skill, và những gì lần chạy thật làm lộ ra.
+- [Ví dụ](examples/hello.py), [chính sách và duyệt](examples/policy.py), [phiên và bộ nhớ](examples/session.py), [chạy bền](examples/durable.py), [OpenRouter](examples/openrouter.py), [skills thật](examples/skills/search-codebase/SKILL.md) và [cấu hình mẫu](examples/aisdk.toml).
 - [Phân tích mã nguồn mở cho AIsdk](docs/phan-tich-ma-nguon-mo.md): các SDK agent và thư viện hiện có, ma trận phủ 33 bài toán, khuyến nghị.
 - [Plugin và prompt cache trong các harness](docs/harness-plugin-va-prompt-cache.md): Codex CLI, opencode, DeepSeek Harness và các harness khác lưu, quản lý plugin và tối ưu prompt cache ra sao.
 
