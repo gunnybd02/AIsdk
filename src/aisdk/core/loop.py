@@ -141,7 +141,7 @@ def step(state: RunState, event_in: Input, *, budget: Budget) -> tuple[RunState,
         response = event_in.response
         answered = replace(
             state,
-            messages=state.messages + (Message(role="assistant", content=response.content),),
+            messages=state.messages + (Message(role="assistant", content=response.content, extra=dict(response.extra)),),
             usage=state.usage.plus(response.usage),
             steps=state.steps + 1,
         )

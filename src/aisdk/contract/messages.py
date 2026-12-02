@@ -49,6 +49,8 @@ class Message(Frozen):
 
     role: Literal["user", "assistant"]
     content: tuple[Part, ...]
+    extra: dict[str, Any] = Field(default_factory=dict)
+    """Data a provider wants back, unmodified, on the next call (for example ``reasoning_details``). The SDK never reads it."""
 
     @classmethod
     def user(cls, text: str) -> "Message":
