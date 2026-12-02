@@ -103,6 +103,41 @@ class ToolReturned(EventBase):
     duration_s: float = 0.0
 
 
+PolicyAction = Literal["allow", "deny", "ask"]
+
+
+class PolicyDecided(EventBase):
+    """The policy ruled on a tool call. ``rule`` names the rule that matched (None when the default applied)."""
+
+    type: Literal["policy_decided"] = "policy_decided"
+    call_id: str
+    name: str
+    action: PolicyAction
+    rule: Optional[str] = None
+    reason: str = ""
+
+
+class ApprovalRequested(EventBase):
+    """A tool call waits for a person (or another approver) to allow or refuse it."""
+
+    type: Literal["approval_requested"] = "approval_requested"
+    call_id: str
+    name: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    reason: str = ""
+
+
+class ApprovalDecided(EventBase):
+    """The answer to an approval request. A timeout or a cancel is an answer of ``approved=False``."""
+
+    type: Literal["approval_decided"] = "approval_decided"
+    call_id: str
+    name: str
+    approved: bool
+    reason: str = ""
+    by: str = ""
+
+
 class BudgetExceeded(EventBase):
     """A cap of the budget was reached. ``used`` is None when the cap cannot be checked (cost with no price)."""
 
@@ -125,7 +160,7 @@ class RunFinished(EventBase):
 Event = Annotated[
     Union[
         RunStarted, ModelRequested, TextDelta, ToolCallDelta, ModelResponded, Retrying, ModelFallback,
-        ToolRequested, ToolReturned, BudgetExceeded, RunFinished,
+        ToolRequested, ToolReturned, BudgetExceeded, RunFinished, PolicyDecided, ApprovalRequested, ApprovalDecided,
     ],
     Field(discriminator="type"),
 ]

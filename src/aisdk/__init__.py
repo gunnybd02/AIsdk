@@ -22,6 +22,10 @@ _EXPORTS = {
     "RunResult": "aisdk.contract.events",
     "build_agent": "aisdk.config_loader",
     "load_config": "aisdk.config_loader",
+    "open_agent": "aisdk.config_loader",
+    "PolicyConfig": "aisdk.contract.config",
+    "PolicyRule": "aisdk.contract.config",
+    "ToolSearchConfig": "aisdk.contract.config",
 }
 
 __all__ = ["__version__", *sorted(_EXPORTS)]

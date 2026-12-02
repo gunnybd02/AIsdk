@@ -5,19 +5,25 @@ import importlib
 import json
 import tomllib
 from pathlib import Path
-from typing import Any, Mapping, Optional, Sequence, Union
+from contextlib import asynccontextmanager
+from typing import Any, AsyncIterator, Mapping, Optional, Sequence, Union
 
 from pydantic import ValidationError
 
+from aisdk.adapters.mcp import McpServer
 from aisdk.contract.config import AgentConfig
 from aisdk.contract.errors import ConfigError
 from aisdk.contract.model import split_model
 from aisdk.core.agent import Agent
+from aisdk.core.approval import make_ask
 from aisdk.core.cache import CacheMiddleware, PricingMiddleware
 from aisdk.core.fallback import FallbackMiddleware
+from aisdk.core.guards import guards_middleware
 from aisdk.core.pipeline import Middleware
+from aisdk.core.policy import policy_middleware
 from aisdk.core.retry import RetryMiddleware
 from aisdk.core.tools import function_tool
+from aisdk.ports.approval import Approver
 from aisdk.ports.clock import Clock
 from aisdk.ports.model import ModelProvider
 from aisdk.ports.tools import Tool
@@ -95,14 +101,52 @@ def _tool_from(reference: str) -> Tool:
 def build_agent(config: AgentConfig, *, providers: Sequence[ModelProvider] = (), tools: Sequence[Tool] = (),
                 tracers: Sequence[Tracer] = (), middleware: Sequence[Middleware] = (),
                 tool_middleware: Sequence[Middleware] = (), clock: Optional[Clock] = None,
-                registry: Optional[Registry] = None) -> Agent:
+                registry: Optional[Registry] = None, approver: Optional[Approver] = None) -> Agent:
     """An agent from a configuration.
 
     The providers that the models of the configuration need are taken from ``providers`` first and the registry after.
     The tools are the ones given plus the ones the configuration names (``module:function``). The model middleware, from
     the outside in: yours, then the fallback chain (when there is one), retry, the cache policy, and the prices (when
-    there are some).
+    there are some). The tool middleware, from the outside in: yours, the policy (when it has rules or a default other
+    than allow), then the guards on results (secrets hidden, untrusted tools marked).
+
+    ``approver`` answers the calls a policy rule marks ``ask``. With none, those calls are denied.
+
+    A configuration with MCP servers cannot be built here, because starting them needs an event loop: use ``open_agent``.
     """
+    if config.mcp:
+        raise ConfigError("this configuration starts MCP servers, which needs an event loop: "
+                          "use `async with open_agent(config) as agent:` instead of build_agent")
+    return _build(config, providers, tools, tracers, middleware, tool_middleware, clock, registry, approver)
+
+
+@asynccontextmanager
+async def open_agent(config: AgentConfig, *, providers: Sequence[ModelProvider] = (), tools: Sequence[Tool] = (),
+                     tracers: Sequence[Tracer] = (), middleware: Sequence[Middleware] = (),
+                     tool_middleware: Sequence[Middleware] = (), clock: Optional[Clock] = None,
+                     registry: Optional[Registry] = None, approver: Optional[Approver] = None) -> AsyncIterator[Agent]:
+    """Like ``build_agent``, and also starts the MCP servers of the configuration and stops them on the way out.
+
+    Their tools join the agent as ``<server>__<tool>``, so the policy, the approver and the guards apply to them.
+    Use the agent only inside the ``async with`` block.
+    """
+    servers: list[McpServer] = []
+    try:
+        for server_config in config.mcp:
+            server = McpServer(server_config)
+            servers.append(server)
+            await server.start()
+        mcp_tools = [tool for server in servers for tool in server.tools()]
+        yield _build(config, providers, [*tools, *mcp_tools], tracers, middleware, tool_middleware, clock, registry,
+                     approver)
+    finally:
+        for server in reversed(servers):
+            await server.close()
+
+
+def _build(config: AgentConfig, providers: Sequence[ModelProvider], tools: Sequence[Tool],
+           tracers: Sequence[Tracer], middleware: Sequence[Middleware], tool_middleware: Sequence[Middleware],
+           clock: Optional[Clock], registry: Optional[Registry], approver: Optional[Approver]) -> Agent:
     registry = registry or Registry()
     given = {p.provider_id: p for p in providers}
     for model in (config.model, *config.fallback):
@@ -118,7 +162,13 @@ def build_agent(config: AgentConfig, *, providers: Sequence[ModelProvider] = (),
     stack.append(CacheMiddleware(config.cache))
     if config.prices:
         stack.append(PricingMiddleware(config.prices))
+    policy = config.policy
+    tool_stack: list[Middleware] = list(tool_middleware)
+    if policy.rules or policy.default != "allow":
+        ask = make_ask(approver, policy.approval_timeout_s) if approver is not None else None
+        tool_stack.append(policy_middleware(policy, ask))
+    tool_stack.append(guards_middleware(policy))
     return Agent(model=config.model, providers=list(given.values()),
                  tools=[*tools, *(_tool_from(reference) for reference in config.tools)], system=config.system,
-                 budget=config.budget, middleware=stack, tool_middleware=tool_middleware, tracers=tracers,
-                 clock=clock, stream=config.stream, max_tokens=config.max_tokens)
+                 budget=config.budget, middleware=stack, tool_middleware=tool_stack, tracers=tracers,
+                 clock=clock, stream=config.stream, max_tokens=config.max_tokens, tool_search=config.tool_search)

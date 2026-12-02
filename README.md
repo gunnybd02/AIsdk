@@ -13,14 +13,22 @@ Việc nào thuộc nền tảng thì AIsdk không làm.
 
 ## Trạng thái
 
-**Lát 1 (bản `0.1.0.dev0`, chưa ổn định).** Viết bằng Python từ 3.11. Đã có lõi chạy agent: vòng lặp có ngân sách, huỷ và
-công cụ; hook trước và sau mỗi lời gọi; thử lại, hết giờ và chuỗi model dự phòng; chính sách prompt cache theo từng hãng và
-chuẩn hoá token, chi phí; adapter Anthropic; vết OpenTelemetry; model giả để kiểm thử. Phủ các bài toán 1, 2, 5, 6, 7, 12, 13,
-23, 27 và 28; làm một phần bài 17 (chính sách cache và báo tỉ lệ trúng, chưa nén ngữ cảnh) và bài 29 (có model giả, chưa ghi và
-phát lại). Chưa có MCP, duyệt công cụ, kho phiên, bộ nhớ, chạy bền, hộp cát và A2A.
+**Lát 1 và 2 (bản `0.1.0.dev0`, chưa ổn định).** Viết bằng Python từ 3.11.
 
-Chưa thử với API Anthropic thật (cần khoá); các test dùng phản hồi dựng sẵn. Chưa có tệp LICENSE (dự kiến Apache-2.0).
-Các quyết định thiết kế nằm trong [ADR 0001](docs/adr/0001-kien-truc.md).
+- **Lát 1, lõi chạy agent:** vòng lặp có ngân sách, huỷ và công cụ; hook trước và sau mỗi lời gọi; thử lại, hết giờ và chuỗi
+  model dự phòng; chính sách prompt cache theo từng hãng và chuẩn hoá token, chi phí; adapter Anthropic; vết
+  OpenTelemetry; model giả để kiểm thử.
+- **Lát 2, kiểm soát công cụ:** luật cho phép, cấm hoặc hỏi người cho từng công cụ; cổng người duyệt (hỏi ở terminal,
+  hết giờ hoặc huỷ thì từ chối); che bí mật trong kết quả công cụ và đánh dấu nội dung không tin cậy; client MCP qua stdio;
+  tìm công cụ để chỉ nạp mô tả khi cần.
+
+Phủ các bài toán 1, 2, 5, 6, 7, 8, 9, 10, 12, 13, 23, 27 và 28; làm một phần bài 17 (chính sách cache và báo tỉ lệ trúng,
+chưa nén ngữ cảnh), bài 24 và 25 (đánh dấu không tin cậy và che bí mật bằng mẫu, chưa có kiểm tra đầu vào bằng model), và bài
+29 (có model giả, chưa ghi và phát lại). Chưa có kho phiên, bộ nhớ, chạy bền, hộp cát và A2A.
+
+Chưa thử với API Anthropic thật hay máy chủ MCP của bên thứ ba (cần khoá hoặc cài thêm); các test dùng phản hồi dựng sẵn và
+một máy chủ MCP giả chạy thật qua stdio. Chưa có tệp LICENSE (dự kiến Apache-2.0). Các quyết định thiết kế nằm trong
+[ADR 0001](docs/adr/0001-kien-truc.md) và [ADR 0002](docs/adr/0002-chinh-sach-duyet-mcp.md).
 
 ## Bắt đầu nhanh
 
@@ -49,10 +57,35 @@ print(agent.run_sync("2 + 3 bằng mấy?").text)
 
 Hoặc từ cấu hình, để đổi hãng model mà không sửa code: `aisdk.build_agent(aisdk.load_config("aisdk.toml"))`.
 
+Chính sách, duyệt và MCP cũng nằm trong cấu hình:
+
+```toml
+[policy]
+default = "allow"                     # khi không luật nào khớp
+untrusted = ["web_*"]                 # kết quả của các công cụ này được đánh dấu không tin cậy
+
+[[policy.rules]]                      # luật đầu tiên khớp thì thắng
+tool = "deploy"
+action = "ask"                        # allow | deny | ask
+reason = "đụng vào môi trường thật"
+
+[[mcp]]                               # công cụ của máy chủ MCP thành <tên>__<công cụ>
+name = "files"
+command = ["npx", "-y", "some-mcp-server"]
+
+[tool_search]
+enabled = true                        # model chỉ thấy công cụ ghim và tool_search lúc đầu
+```
+
+Có `[[mcp]]` thì dựng agent bằng `async with aisdk.open_agent(config, approver=...) as agent:`. Công cụ `ask` được hỏi ở
+terminal khi chạy `aisdk run` (không có terminal thì bị từ chối; `--approval allow` để duyệt hết trong script). Xem
+[`examples/policy.py`](examples/policy.py).
+
 ## Tài liệu
 
 - [ADR 0001: kiến trúc của lõi](docs/adr/0001-kien-truc.md): cổng và bộ chuyển, vòng lặp thuần, một luồng sự kiện, pipeline hook.
-- [Ví dụ](examples/hello.py) và [cấu hình mẫu](examples/aisdk.toml).
+- [ADR 0002: chính sách công cụ, duyệt và MCP](docs/adr/0002-chinh-sach-duyet-mcp.md): luật tất định, cổng người duyệt, bảo vệ kết quả, client MCP, tìm công cụ.
+- [Ví dụ](examples/hello.py), [chính sách và duyệt](examples/policy.py) và [cấu hình mẫu](examples/aisdk.toml).
 - [Phân tích mã nguồn mở cho AIsdk](docs/phan-tich-ma-nguon-mo.md): các SDK agent và thư viện hiện có, ma trận phủ 33 bài toán, khuyến nghị.
 - [Plugin và prompt cache trong các harness](docs/harness-plugin-va-prompt-cache.md): Codex CLI, opencode, DeepSeek Harness và các harness khác lưu, quản lý plugin và tối ưu prompt cache ra sao.
 

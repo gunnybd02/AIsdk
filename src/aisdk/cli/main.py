@@ -4,15 +4,18 @@ Exit codes of ``run``: 0 the run completed, 1 it failed (or the setup is wrong),
 """
 import argparse
 import asyncio
+import json
 import sys
 from pathlib import Path
-from typing import Optional, Sequence
+from typing import Optional, Sequence, TextIO
 
 from aisdk import __version__
-from aisdk.config_loader import build_agent, config_from_dict, load_config
+from aisdk.config_loader import build_agent, config_from_dict, load_config, open_agent
 from aisdk.contract.config import AgentConfig
 from aisdk.contract.errors import AisdkError, ConfigError
 from aisdk.contract.events import Event, RunResult, TextDelta
+from aisdk.ports.approval import ApprovalDecision, ApprovalRequest, Approver
+from aisdk.ports.tracer import Tracer
 
 DEFAULT_CONFIG = "aisdk.toml"
 
@@ -89,13 +92,67 @@ class _PrintText:
             self.printed = True
 
 
+class TerminalApprover:
+    """Asks the person at the terminal, on stderr, and reads ``y`` or ``n`` from stdin.
+
+    With no terminal (stdin is a pipe or a file) there is nobody to ask, so the answer is no: a call that needs a
+    person never runs by accident in a script. ``--approval allow`` is how a script says it trusts the agent.
+    """
+
+    def __init__(self, stdin: TextIO, stderr: TextIO) -> None:
+        self._stdin = stdin
+        self._stderr = stderr
+
+    async def ask(self, request: ApprovalRequest) -> ApprovalDecision:
+        if not getattr(self._stdin, "isatty", lambda: False)():
+            return ApprovalDecision(approved=False, by="terminal",
+                                    reason="there is no terminal to ask; run with --approval allow to approve in scripts")
+        arguments = json.dumps(request.arguments, ensure_ascii=False)
+        why = f" ({request.reason})" if request.reason else ""
+        print(f"\nAllow {request.name}({arguments}){why}? [y/N] ", end="", file=self._stderr, flush=True)
+        answer = await asyncio.to_thread(self._stdin.readline)
+        if not answer:
+            return ApprovalDecision(approved=False, by="terminal", reason="no answer: the input ended")
+        if answer.strip().lower() in ("y", "yes"):
+            return ApprovalDecision(approved=True, by="terminal")
+        return ApprovalDecision(approved=False, by="terminal", reason="refused by the user")
+
+
+class _Fixed:
+    """An approver that always gives the same answer: ``--approval allow`` and ``--approval deny``."""
+
+    def __init__(self, approved: bool) -> None:
+        self._approved = approved
+
+    async def ask(self, request: ApprovalRequest) -> ApprovalDecision:
+        return ApprovalDecision(approved=self._approved, by="--approval",
+                                reason="" if self._approved else "refused by --approval deny")
+
+
+def _approver_for(args: argparse.Namespace) -> Approver:
+    if args.approval == "allow":
+        return _Fixed(True)
+    if args.approval == "deny":
+        return _Fixed(False)
+    return TerminalApprover(sys.stdin, sys.stderr)
+
+
+async def _run_with_mcp(config: AgentConfig, task: str, tracers: Sequence[Tracer], approver: Approver) -> RunResult:
+    async with open_agent(config, tracers=tracers, approver=approver) as agent:
+        return await agent.run(task)
+
+
 def _run(args: argparse.Namespace) -> int:
     live = _PrintText() if args.stream and not args.json else None
     try:
         config = _config_for(args)
-        agent = build_agent(config.model_copy(update={"stream": config.stream or args.stream}),
-                            tracers=[live] if live else ())
-        result = asyncio.run(agent.run(args.task))
+        config = config.model_copy(update={"stream": config.stream or args.stream})
+        approver = _approver_for(args)
+        if config.mcp:  # starting the servers needs the event loop the run uses
+            result = asyncio.run(_run_with_mcp(config, args.task, [live] if live else (), approver))
+        else:
+            agent = build_agent(config, tracers=[live] if live else (), approver=approver)
+            result = asyncio.run(agent.run(args.task))
     except AisdkError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
@@ -125,6 +182,9 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--model", help="use this model instead of the one in the file, for example echo/demo")
     run.add_argument("--stream", action="store_true", help="ask the provider for the answer in pieces")
     run.add_argument("--json", action="store_true", help="print the whole result, with every event, as JSON")
+    run.add_argument("--approval", choices=["ask", "allow", "deny"], default="ask",
+                     help="what to do with a tool call the policy marks `ask`: ask at the terminal (the default; "
+                          "refused when there is no terminal), approve all, or refuse all")
     return parser
 
 

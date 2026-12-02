@@ -1,6 +1,7 @@
 """The tool port."""
-from typing import Any, Protocol, runtime_checkable
+from typing import Any, Protocol, Sequence, runtime_checkable
 
+from aisdk.contract.messages import Message
 from aisdk.contract.model import ToolSpec
 
 
@@ -15,6 +16,19 @@ class Tool(Protocol):
 
     async def call(self, arguments: dict[str, Any]) -> str:
         """Run the tool. Return text for the model. Raise ``ToolError`` for a failure the model can read."""
+        ...
+
+
+@runtime_checkable
+class ToolSelector(Protocol):
+    """Chooses which tool descriptions the model is shown on each call.
+
+    It sees the conversation so far and nothing else, so the choice is a function of the messages: a run that is
+    replayed or resumed from its messages shows the model the same tools.
+    """
+
+    def visible(self, messages: Sequence[Message]) -> tuple[ToolSpec, ...]:
+        """The tools to send with the next model call, in the order to send them."""
         ...
 
 
