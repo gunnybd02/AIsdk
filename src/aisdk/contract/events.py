@@ -138,6 +138,33 @@ class ApprovalDecided(EventBase):
     by: str = ""
 
 
+class SessionLoaded(EventBase):
+    """The run carries on a saved conversation. ``repaired`` counts the tool calls that had no result and were closed."""
+
+    type: Literal["session_loaded"] = "session_loaded"
+    session_id: str
+    messages: int
+    repaired: int = 0
+
+
+class ContextCompacted(EventBase):
+    """The messages sent to the model were shortened. Token counts are estimates. The saved conversation is not changed."""
+
+    type: Literal["context_compacted"] = "context_compacted"
+    strategy: str
+    dropped_messages: int
+    tokens_before: int
+    tokens_after: int
+    summary_tokens: int = 0
+
+
+class MemoryRecalled(EventBase):
+    """These remembered items were put in the system prompt for this run."""
+
+    type: Literal["memory_recalled"] = "memory_recalled"
+    ids: tuple[str, ...]
+
+
 class BudgetExceeded(EventBase):
     """A cap of the budget was reached. ``used`` is None when the cap cannot be checked (cost with no price)."""
 
@@ -161,6 +188,7 @@ Event = Annotated[
     Union[
         RunStarted, ModelRequested, TextDelta, ToolCallDelta, ModelResponded, Retrying, ModelFallback,
         ToolRequested, ToolReturned, BudgetExceeded, RunFinished, PolicyDecided, ApprovalRequested, ApprovalDecided,
+        SessionLoaded, ContextCompacted, MemoryRecalled,
     ],
     Field(discriminator="type"),
 ]
@@ -177,3 +205,5 @@ class RunResult(Frozen):
     messages: tuple[Message, ...]
     events: tuple[Event, ...]
     error: Optional[str] = None
+    session_id: Optional[str] = None
+    session_version: Optional[int] = None  # the version saved at the end of the run
