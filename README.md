@@ -13,7 +13,7 @@ Việc nào thuộc nền tảng thì AIsdk không làm.
 
 ## Trạng thái
 
-**Lát 1 đến 6 (bản `0.1.0.dev0`, chưa ổn định).** Viết bằng Python từ 3.11.
+**Lát 1 đến 7 (bản `0.1.0.dev0`, chưa ổn định).** Viết bằng Python từ 3.11.
 
 - **Lát 1, lõi chạy agent:** vòng lặp có ngân sách, huỷ và công cụ; hook trước và sau mỗi lời gọi; thử lại, hết giờ và chuỗi
   model dự phòng; chính sách prompt cache theo từng hãng và chuẩn hoá token, chi phí; adapter Anthropic; vết
@@ -35,6 +35,10 @@ Việc nào thuộc nền tảng thì AIsdk không làm.
   `npx`, không phải sửa client); server công cụ mã chỉ đọc tự viết (`grep` bằng ripgrep, `glob`, `read`, `ls`, `outline`, `bash`
   hẹp); hai skill thật trong `examples/skills`; một việc tìm hiểu agent loop trên model thật có bảng chi phí và kiểm trích dẫn
   `path:line` (chín lần chạy, tổng $0,0144; số liệu trong ADR 0006).
+- **Lát 7, câu trả lời bị cắt:** câu trả lời dừng ở `max_tokens` giờ cho `stop="truncated"`, sự kiện `AnswerTruncated` và mã thoát 4
+  thay vì giả làm `completed`; `on_max_tokens = "continue"` tự nhờ model viết tiếp (tối đa `max_continuations` lần); lời gọi công cụ
+  bị cắt dở không bao giờ chạy. Mã sửa do DeepSeek viết qua chính AIsdk, chấm bằng 17 test nghiệm thu nó không thấy (4 lần làm,
+  $0,0715, một lần đạt trọn; xem ADR 0007).
 
 Phủ các bài toán 1, 2, 5, 6, 7, 8, 9, 10, 12, 13, 16, 17, 18, 19, 21, 22, 23, 27 và 28; làm một phần bài 24 và 25 (đánh dấu không tin cậy và che bí mật bằng mẫu, chưa có kiểm tra đầu vào bằng model), và bài
 29 (có model giả, chưa ghi và phát lại). Chưa có hộp cát, nhiều agent và A2A.
@@ -43,7 +47,8 @@ Phủ các bài toán 1, 2, 5, 6, 7, 8, 9, 10, 12, 13, 16, 17, 18, 19, 21, 22, 2
 `AISDK_LIVE=1`). Chưa thử với API Anthropic thật; các test còn lại dùng phản hồi dựng sẵn và một máy chủ MCP giả chạy thật qua stdio. Chưa có tệp LICENSE (dự kiến Apache-2.0). Các quyết định thiết kế nằm trong
 [ADR 0001](docs/adr/0001-kien-truc.md), [ADR 0002](docs/adr/0002-chinh-sach-duyet-mcp.md),
 [ADR 0003](docs/adr/0003-phien-nen-bo-nho.md), [ADR 0004](docs/adr/0004-chay-ben.md),
-[ADR 0005](docs/adr/0005-openrouter-chay-that.md) và [ADR 0006](docs/adr/0006-mcp-that-skills-that-chi-phi.md).
+[ADR 0005](docs/adr/0005-openrouter-chay-that.md), [ADR 0006](docs/adr/0006-mcp-that-skills-that-chi-phi.md) và
+[ADR 0007](docs/adr/0007-max-tokens-deepseek.md).
 
 ## Bắt đầu nhanh
 
@@ -135,6 +140,9 @@ aisdk resume ID --approve call_1            # hoặc --deny call_1; chạy tiế
 
 Trong code: `agent.resume(run_id, decisions={"call_1": True})`. Xem [`examples/durable.py`](examples/durable.py).
 
+Câu trả lời bị cắt ở `max_tokens`: mặc định lần chạy dừng với `stop="truncated"` (CLI thoát mã 4); muốn model tự viết tiếp thì đặt
+`on_max_tokens = "continue"` và `max_continuations = 2` ở đầu tệp cấu hình. Trần nhỏ với model có suy luận ngầm thì viết tiếp rất chậm (ADR 0007).
+
 OpenRouter (khoá lấy từ `OPENROUTER_API_KEY` hoặc `OPENROUTERKEY1`, không bao giờ từ tệp cấu hình):
 
 ```toml
@@ -183,6 +191,7 @@ AISDK_LIVE=1 python -m pytest tests/live/test_agent_loop_search_live.py -q -s   
 - [ADR 0004: chạy bền, chạy tiếp và tạm dừng chờ duyệt](docs/adr/0004-chay-ben.md): checkpoint và nhật ký công cụ, không lặp việc đã xong, công cụ dở dang, tạm dừng bền, xung đột phiên bản.
 - [ADR 0005: adapter OpenRouter và lần chạy thật đầu tiên](docs/adr/0005-openrouter-chay-that.md): ghim host, reasoning_details quay vòng, kết quả chạy thật gồm số liệu cache theo host.
 - [ADR 0006: MCP thật, skills thật và chi phí của một việc tìm hiểu mã](docs/adr/0006-mcp-that-skills-that-chi-phi.md): hai server, hai skill, bảng chi phí chín lần chạy có và không skill, và những gì lần chạy thật làm lộ ra.
+- [ADR 0007: câu trả lời bị cắt ở max_tokens, và để DeepSeek tự sửa](docs/adr/0007-max-tokens-deepseek.md): `truncated` và `continue`, thí nghiệm bốn lần DeepSeek làm, thử thật; [bảng thí nghiệm và bản vá](docs/experiments/deepseek-max-tokens.md), [đặc tả](docs/specs/max-tokens.md).
 - [Ví dụ](examples/hello.py), [chính sách và duyệt](examples/policy.py), [phiên và bộ nhớ](examples/session.py), [chạy bền](examples/durable.py), [OpenRouter](examples/openrouter.py), [skills thật](examples/skills/search-codebase/SKILL.md) và [cấu hình mẫu](examples/aisdk.toml).
 - [Phân tích mã nguồn mở cho AIsdk](docs/phan-tich-ma-nguon-mo.md): các SDK agent và thư viện hiện có, ma trận phủ 33 bài toán, khuyến nghị.
 - [Plugin và prompt cache trong các harness](docs/harness-plugin-va-prompt-cache.md): Codex CLI, opencode, DeepSeek Harness và các harness khác lưu, quản lý plugin và tối ưu prompt cache ra sao.
