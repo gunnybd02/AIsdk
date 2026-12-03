@@ -74,7 +74,9 @@ def body_of(transport):
 
 
 # --- the request ------------------------------------------------------------------------------------------------------
-def test_a_provider_is_a_model_provider_and_needs_a_key():
+def test_a_provider_is_a_model_provider_and_needs_a_key(monkeypatch):
+    for name in ("OPENROUTER_API_KEY", "OPENROUTERKEY1"):  # the machine running the tests may have a real key set
+        monkeypatch.delenv(name, raising=False)
     assert isinstance(provider(FakeTransport()), ModelProvider)
     with pytest.raises(ConfigError, match="no API key for OpenRouter: pass api_key= or set OPENROUTER_API_KEY or OPENROUTERKEY1"):
         OpenAICompatProvider("openrouter", api_key_env=("OPENROUTER_API_KEY", "OPENROUTERKEY1"))
