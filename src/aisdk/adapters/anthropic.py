@@ -378,6 +378,9 @@ class AnthropicProvider:
                     entry["cache_control"] = mark
                 tools.append(entry)
             body["tools"] = tools
+            if request.tool_choice:  # Anthropic has no JSON schema mode of its own here: response_format is not sent
+                body["tool_choice"] = ({"type": request.tool_choice} if request.tool_choice in ("auto", "any", "none")
+                                       else {"type": "tool", "name": request.tool_choice})
         if request.temperature is not None:
             body["temperature"] = request.temperature
         if stream:
