@@ -6,6 +6,7 @@ Two wire formats are changed: Anthropic's Messages (``/v1/messages``, what Claud
 (``/v1/chat/completions``, what opencode and most tools speak). Others, such as OpenAI's Responses (``/v1/responses``), go through
 unchanged and are only read for their usage.
 """
+import hashlib
 import json
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Literal, Mapping, Optional
@@ -56,6 +57,37 @@ def session_of(body: Mapping[str, Any], headers: Mapping[str, str]) -> Optional[
     metadata = body.get("metadata")
     user = (metadata.get("user_id") if isinstance(metadata, Mapping) else None) or body.get("user")
     return str(user)[:200] if user else None
+
+
+def _text_of(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(str(b.get("text", "")) for b in content if isinstance(b, Mapping))
+    return ""
+
+
+def system_text(body: Mapping[str, Any], wire: Wire) -> str:
+    """The system prompt of a request: Anthropic's ``system``, or OpenAI's system and developer messages."""
+    if wire == "anthropic":
+        return _text_of(body.get("system"))
+    messages = body.get("messages") or []
+    return "\n".join(_text_of(m.get("content")) for m in messages
+                     if isinstance(m, Mapping) and m.get("role") in ("system", "developer"))
+
+
+AGENT_LABEL_CHARS = 60
+
+
+def agent_of(body: Mapping[str, Any], wire: Wire) -> tuple[Optional[str], Optional[str]]:
+    """Which agent of a harness made a call: a hash of its system prompt and a short label (the prompt's first line). A harness's
+    subagents each have their own system prompt, so the ledger can be summed up by agent."""
+    text = system_text(body, wire).strip()
+    if not text:
+        return None, None
+    first = next((line.strip() for line in text.splitlines() if line.strip()), "")
+    label = first if len(first) <= AGENT_LABEL_CHARS else first[:AGENT_LABEL_CHARS - 1] + "…"
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12], label
 
 
 # ---------------------------------------------------------------- cache marks
@@ -297,6 +329,42 @@ def summarize(calls: Iterable[GatewayCall]) -> list[Row]:
         row.refused += call.refused is not None
         row.errors += call.status >= 400 and call.refused is None
     return sorted(rows.values(), key=lambda r: (-r.cost_usd, r.model, r.host))
+
+
+@dataclass
+class AgentRow:
+    """The calls of one agent of a harness (one system prompt)."""
+
+    agent: str
+    system_hash: str
+    calls: int = 0
+    input_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0.0
+    models: set = field(default_factory=set)
+
+    @property
+    def hit_rate(self) -> Optional[float]:
+        return self.cache_read_tokens / self.input_tokens if self.input_tokens else None
+
+
+def summarize_agents(calls: Iterable[GatewayCall]) -> list[AgentRow]:
+    """One row per system prompt, most expensive first: the main agent of a harness and each of its subagents."""
+    rows: dict[str, AgentRow] = {}
+    for call in calls:
+        key = call.system_hash or "-"
+        row = rows.setdefault(key, AgentRow(agent=call.agent or "(no system prompt)", system_hash=key))
+        row.calls += 1
+        row.input_tokens += call.input_tokens
+        row.cache_read_tokens += call.cache_read_tokens
+        row.cache_write_tokens += call.cache_write_tokens
+        row.output_tokens += call.output_tokens
+        row.cost_usd += call.cost_usd or 0.0
+        if call.model:
+            row.models.add(call.model)
+    return sorted(rows.values(), key=lambda r: (-r.cost_usd, r.agent))
 
 
 def read_ledger(lines: Iterable[str]) -> list[GatewayCall]:
