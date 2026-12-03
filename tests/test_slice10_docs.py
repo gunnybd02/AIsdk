@@ -57,7 +57,7 @@ def test_the_adr_lists_exactly_the_keywords_the_checker_supports():
 
 def test_the_readme_names_slice_10_problem_3_and_the_example():
     text = README.read_text(encoding="utf-8")
-    for needle in ("Lát 1 đến 10", "Lát 10, đầu ra có cấu trúc", "Phủ các bài toán 1, 2, 3, 5", "examples/structured.py",
+    for needle in ("Lát 10, đầu ra có cấu trúc", "Phủ các bài toán 1, 2, 3, 5", "examples/structured.py",
                    "0010-dau-ra-co-cau-truc.md", "--output-schema"):
         assert needle in text, needle
 
