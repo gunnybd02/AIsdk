@@ -13,12 +13,13 @@ from aisdk.contract.config import (
     PolicyRule, RetryConfig, SessionConfig, ToolSearchConfig,
 )
 from aisdk.contract.events import (
-    AnswerTruncated, ServedByChanged, ApprovalDecided, ApprovalRequested, BudgetExceeded, ContextCompacted, Event, EventBase,
+    AnswerTruncated, OutputAccepted, OutputRejected, ServedByChanged, ApprovalDecided, ApprovalRequested, BudgetExceeded, ContextCompacted, Event, EventBase,
     MemoryRecalled, ModelFallback, ModelRequested, ModelResponded, PolicyDecided, Retrying, RunFinished, RunResult,
     RunStarted, ResultStop, RunPaused, RunResumed, SessionLoaded, TextDelta, ToolCallDelta, ToolRequested, ToolReturned,
 )
 from aisdk.contract.durable import PendingApproval, RunCheckpoint, RunStatus
 from aisdk.contract.gateway import GatewayCacheConfig, GatewayCall, GatewayConfig, GatewayRoute
+from aisdk.contract.output import OutputConfig
 from aisdk.contract.memory import MemoryItem, Session
 from aisdk.contract.messages import Frozen, Message, Part, TextPart, ToolCallPart, ToolResultPart
 from aisdk.contract.model import ModelRequest, ModelResponse, StopReason, StreamChunk, ToolSpec, split_model
@@ -34,6 +35,7 @@ __all__ = [
     "MemoryConfig", "SessionConfig", "ContextCompacted", "MemoryRecalled", "SessionLoaded", "MemoryItem", "Session",
     "DurableConfig", "PendingApproval", "RunCheckpoint", "RunStatus", "RunPaused", "RunResumed", "ResultStop",
     "AnswerTruncated", "ServedByChanged", "GatewayCacheConfig", "GatewayCall", "GatewayConfig", "GatewayRoute",
+    "OutputConfig", "OutputAccepted", "OutputRejected",
 ]
 
 _MODELS: tuple[type[BaseModel], ...] = (
@@ -43,7 +45,7 @@ _MODELS: tuple[type[BaseModel], ...] = (
     RunFinished, PolicyRule, PolicyConfig, McpServerConfig, ToolSearchConfig, PolicyDecided, ApprovalRequested,
     ApprovalDecided, SessionConfig, ContextConfig, MemoryConfig, InstructionsConfig, SessionLoaded, ContextCompacted,
     MemoryRecalled, MemoryItem, Session, DurableConfig, PendingApproval, RunCheckpoint, RunPaused, RunResumed,
-    ServedByChanged, GatewayRoute, GatewayCacheConfig, GatewayConfig, GatewayCall,
+    ServedByChanged, GatewayRoute, GatewayCacheConfig, GatewayConfig, GatewayCall, OutputConfig, OutputRejected, OutputAccepted,
 )
 
 

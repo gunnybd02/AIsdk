@@ -4,18 +4,20 @@ Traces, a UI, a replay and cost numbers all read this stream; nothing has a path
 (increasing from 1), ``ts`` and ``run_id``; code that creates an event elsewhere (a middleware) leaves them at their
 defaults and the runner fills them in.
 """
-from typing import Annotated, Any, Literal, Optional, Union
+from typing import Annotated, Any, Literal, Optional, TypeVar, Union
 
-from pydantic import Field
+from pydantic import Field, TypeAdapter
 
 from aisdk.contract.durable import PendingApproval
 from aisdk.contract.messages import Frozen, Message
 from aisdk.contract.model import StopReason
 from aisdk.contract.usage import Usage
 
+_T = TypeVar("_T")
+
 RunStop = Literal["completed", "budget", "cancelled", "error"]
 # RunStop, a run waiting for a person, and a run whose last answer was cut at ``max_tokens``.
-ResultStop = Literal["completed", "budget", "cancelled", "error", "paused", "truncated"]
+ResultStop = Literal["completed", "budget", "cancelled", "error", "paused", "truncated", "invalid_output"]
 BudgetKind = Literal["steps", "tokens", "seconds", "usd"]
 
 
@@ -77,6 +79,26 @@ class ServedByChanged(EventBase):
     step: int
     before: str
     after: str
+
+
+class OutputRejected(EventBase):
+    """The final answer did not fit the output schema and went back to the model to fix. ``source`` is where it came from: the
+    output tool's input, or the text of the answer; ``attempt`` counts the rejections so far."""
+
+    type: Literal["output_rejected"] = "output_rejected"
+    step: int
+    attempt: int
+    source: Literal["tool", "text"]
+    errors: tuple[str, ...]
+
+
+class OutputAccepted(EventBase):
+    """The final answer fits the output schema; ``rejected`` is how many answers before it did not."""
+
+    type: Literal["output_accepted"] = "output_accepted"
+    step: int
+    source: Literal["tool", "text"]
+    rejected: int = 0
 
 
 class AnswerTruncated(EventBase):
@@ -229,7 +251,7 @@ Event = Annotated[
     Union[
         RunStarted, ModelRequested, TextDelta, ToolCallDelta, ModelResponded, AnswerTruncated, ServedByChanged, Retrying,
         ModelFallback, ToolRequested, ToolReturned, BudgetExceeded, RunFinished, PolicyDecided, ApprovalRequested, ApprovalDecided,
-        SessionLoaded, ContextCompacted, MemoryRecalled, RunResumed, RunPaused,
+        SessionLoaded, ContextCompacted, MemoryRecalled, RunResumed, RunPaused, OutputRejected, OutputAccepted,
     ],
     Field(discriminator="type"),
 ]
@@ -249,3 +271,10 @@ class RunResult(Frozen):
     session_id: Optional[str] = None
     session_version: Optional[int] = None  # the version saved at the end of the run
     pending: tuple[PendingApproval, ...] = ()  # when stop is "paused": the calls waiting for a person
+    output: Optional[Any] = None  # with an output schema: the final answer as data, checked against it (None otherwise)
+
+    def output_as(self, kind: type[_T]) -> _T:
+        """The output as ``kind`` (a pydantic model or any type pydantic reads). Raises when the run has no output."""
+        if self.output is None:
+            raise ValueError(f"the run has no output (stop={self.stop!r})")
+        return TypeAdapter(kind).validate_python(self.output)
