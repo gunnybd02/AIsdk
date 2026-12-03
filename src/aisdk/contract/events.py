@@ -92,6 +92,31 @@ class OutputRejected(EventBase):
     errors: tuple[str, ...]
 
 
+class SubagentStarted(EventBase):
+    """A child agent began the work the parent gave it through the tool call ``call_id``. ``depth`` is 1 for a child of the
+    top agent. ``task`` is the start of the task it was given."""
+
+    type: Literal["subagent_started"] = "subagent_started"
+    call_id: str
+    name: str
+    model: str
+    depth: int = 1
+    task: str = ""
+
+
+class SubagentFinished(EventBase):
+    """A child agent ended. ``usage`` is everything it spent, which the parent's usage and budget count too."""
+
+    type: Literal["subagent_finished"] = "subagent_finished"
+    call_id: str
+    name: str
+    stop: str
+    steps: int
+    usage: Usage
+    seconds: float = 0.0
+    error: Optional[str] = None
+
+
 class OutputAccepted(EventBase):
     """The final answer fits the output schema; ``rejected`` is how many answers before it did not."""
 
@@ -252,6 +277,7 @@ Event = Annotated[
         RunStarted, ModelRequested, TextDelta, ToolCallDelta, ModelResponded, AnswerTruncated, ServedByChanged, Retrying,
         ModelFallback, ToolRequested, ToolReturned, BudgetExceeded, RunFinished, PolicyDecided, ApprovalRequested, ApprovalDecided,
         SessionLoaded, ContextCompacted, MemoryRecalled, RunResumed, RunPaused, OutputRejected, OutputAccepted,
+        SubagentStarted, SubagentFinished,
     ],
     Field(discriminator="type"),
 ]

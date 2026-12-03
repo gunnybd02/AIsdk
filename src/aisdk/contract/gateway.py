@@ -106,6 +106,8 @@ class GatewayCall(Frozen):
     seconds: float = 0.0
     marks_added: int = Field(default=0, ge=0)
     refused: Optional[Literal["budget"]] = None
+    system_hash: Optional[str] = None  # of the request's system prompt: a harness's subagents each have their own
+    agent: Optional[str] = None  # a short name for that system prompt (its first words), to group the ledger by agent
 
     @property
     def host_changed(self) -> bool:
