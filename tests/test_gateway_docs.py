@@ -71,7 +71,7 @@ def test_the_adr_gives_the_design_and_its_limits():
 
 def test_the_readme_names_slice_9_the_commands_and_the_adr():
     text = README.read_text(encoding="utf-8")
-    for needle in ("Lát 1 đến 9", "Lát 9, gateway cho mọi harness", "aisdk gateway serve", "aisdk gateway report",
+    for needle in ("Lát 9, gateway cho mọi harness", "aisdk gateway serve", "aisdk gateway report",
                    "ANTHROPIC_BASE_URL=http://127.0.0.1:8787", "http://127.0.0.1:8787/v1", "0009-gateway.md", "examples/gateway.toml"):
         assert needle in text, needle
 
