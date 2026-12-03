@@ -13,8 +13,8 @@ from aisdk.contract.config import Budget
 from aisdk.contract.durable import PendingApproval, RunCheckpoint
 from aisdk.contract.errors import ConfigError, ServerError, ToolError
 from aisdk.contract.events import (
-    AnswerTruncated, BudgetExceeded, Event, ServedByChanged, ModelRequested, ModelResponded, RunFinished, RunPaused, RunResult,
-    RunResumed, RunStarted, TextDelta, ToolCallDelta, ToolRequested, ToolReturned,
+    AnswerTruncated, BudgetExceeded, Event, ServedByChanged, ModelRequested, ModelResponded, OutputAccepted, OutputRejected,
+    RunFinished, RunPaused, RunResult, RunResumed, RunStarted, TextDelta, ToolCallDelta, ToolRequested, ToolReturned,
 )
 from aisdk.contract.messages import Message, TextPart, ToolCallPart, ToolResultPart
 from aisdk.contract.model import ModelRequest, ModelResponse, ToolSpec, split_model
@@ -24,6 +24,7 @@ from aisdk.core.loop import (
     CallModel, Cancelled, Failed, Finish, ModelReturned, RunState, RunTools, Start, ToolsReturned, _last_assistant_text,
     step,
 )
+from aisdk.core.output import OutputSpec
 from aisdk.core.pause import PauseRequested
 from aisdk.core.pipeline import Middleware, compose, emit, event_sink
 from aisdk.core.resume import plan_resume
@@ -87,6 +88,7 @@ class _Holder:
     state: RunState = field(default_factory=RunState)
     extras: dict = field(default_factory=dict)
     stop: Optional[str] = None
+    output: Any = None
 
 
 @dataclass(frozen=True)
@@ -159,6 +161,7 @@ class RunSetup:
     cache_key: Optional[str] = None
     on_done: Optional[Callable[[tuple[Message, ...]], Awaitable[Mapping[str, Any]]]] = None
     durable: Optional[Durable] = None
+    output: Optional[OutputSpec] = None
 
 
 def _describe(error: BaseException) -> str:
@@ -170,6 +173,18 @@ def _last_user_text(task: Sequence[Message]) -> str:
         if message.role == "user" and message.text:
             return message.text
     return ""
+
+
+def _ask_for_output(request: ModelRequest, output: OutputSpec, tool_choice: Optional[str]) -> ModelRequest:
+    """The request of a run that must end with data fitting ``output``: the output tool, or the schema in the system text and,
+    in ``native`` mode, the provider's own JSON schema mode too."""
+    if output.mode == "tool":
+        return request.model_copy(update={"tools": request.tools + (output.tool(),), "tool_choice": tool_choice,
+                                          "system": request.system + (TextPart(text=output.tool_hint()),)})
+    update: dict[str, Any] = {"system": request.system + (TextPart(text=output.instructions()),)}
+    if output.mode == "native":
+        update["response_format"] = output.response_format()
+    return request.model_copy(update=update)
 
 
 class Runner:
@@ -219,7 +234,7 @@ class Runner:
         return RunResult(run_id=finished.run_id, stop=holder.stop or finished.stop, text=finished.text,
                          usage=finished.usage, steps=holder.state.steps, messages=holder.state.messages,
                          events=tuple(events), error=finished.error, session_id=holder.extras.get("session_id"),
-                         session_version=holder.extras.get("session_version"))
+                         session_version=holder.extras.get("session_version"), output=holder.output)
 
     # --- the run ---------------------------------------------------------------------------------------------------
     async def _execute(self, task: tuple[Message, ...], cancel: CancelToken, holder: _Holder,
@@ -279,6 +294,9 @@ class Runner:
                     holder.extras = dict(await setup.on_done(state.messages))
                 if effect.truncated:  # the answer was cut: the result says so, the event keeps its own schema
                     holder.stop = "truncated"
+                if effect.invalid_output:  # likewise: the event says error, the result says why
+                    holder.stop = "invalid_output"
+                holder.output = effect.output
                 if journal is not None:
                     journal.clear()
                     journal.snapshot = state
@@ -298,6 +316,8 @@ class Runner:
                 request = ModelRequest(model=self._model, messages=state.messages, system=self._system + setup.system_extra,
                                        tools=shown, max_tokens=self._max_tokens, stream=self._stream,
                                        cache_key=setup.cache_key or self._session_id or run_id)
+                if setup.output is not None:
+                    request = _ask_for_output(request, setup.output, effect.tool_choice)
                 outcome = _Outcome()
                 async for event in self._drive(self._model_call(request), cancel, outcome):
                     yield publish(event)
@@ -345,7 +365,12 @@ class Runner:
             else:  # pragma: no cover - the loop only returns the three effects above
                 raise TypeError(f"unknown effect {effect!r}")
             state, effects = step(state, inp, budget=self._budget, on_max_tokens=self._on_max_tokens,
-                                  max_continuations=self._max_continuations)
+                                  max_continuations=self._max_continuations, output=setup.output)
+            note = getattr(effects[0], "note", None) if effects else None
+            if note is not None:
+                yield publish(OutputAccepted(step=note.step, source=note.source, rejected=note.rejected)
+                              if note.accepted else
+                              OutputRejected(step=note.step, attempt=note.rejected, source=note.source, errors=note.errors))
             if cut is not None:
                 step_cut, output_tokens = cut
                 cut = None

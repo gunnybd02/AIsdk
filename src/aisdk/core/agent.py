@@ -1,7 +1,7 @@
 """The agent: the one object a developer holds. It puts a model, tools, a budget and hooks together and runs them."""
 import asyncio
 from contextvars import ContextVar
-from typing import AsyncIterator, Awaitable, Callable, Literal, Mapping, Optional, Sequence, Union
+from typing import Any, AsyncIterator, Awaitable, Callable, Literal, Mapping, Optional, Sequence, Union
 
 from aisdk.contract.config import Budget, ToolSearchConfig
 from aisdk.contract.errors import ConfigError
@@ -10,6 +10,7 @@ from aisdk.contract.events import Event, MemoryRecalled, RunResult, SessionLoade
 from aisdk.contract.messages import Message, TextPart
 from aisdk.core.cancel import CancelToken
 from aisdk.core.memory import recall
+from aisdk.core.output import OutputSpec
 from aisdk.core.pause import Decision, DeferringApprover
 from aisdk.core.pipeline import Middleware
 from aisdk.core.runner import Durable, ModelRouter, RunSetup, Runner
@@ -89,7 +90,7 @@ class Agent:
                  tool_search: Optional[ToolSearchConfig] = None, extra_system: Sequence[TextPart] = (),
                  session_store: Optional[SessionStore] = None, memory: Optional[MemoryStore] = None,
                  recall: int = 0, run_store: Optional[RunStore] = None,
-                 unfinished: Literal["fail", "rerun"] = "fail") -> None:
+                 unfinished: Literal["fail", "rerun"] = "fail", output: Any = None) -> None:
         names = [tool.spec.name for tool in tools]
         duplicates = sorted({name for name in names if names.count(name) > 1})
         if duplicates:
@@ -103,6 +104,8 @@ class Agent:
         if not router.has(model):
             raise ConfigError(f"no provider serves the model {model!r}")
         self.model = model
+        self._output = self._output_spec(output, names)
+        self._names = names
         self._sessions = session_store
         self._memory = memory
         self._recall = recall
@@ -116,6 +119,18 @@ class Agent:
             tool_middleware=tool_middleware, tool_selector=selector, on_max_tokens=on_max_tokens,
             max_continuations=max_continuations,
         )
+
+    @staticmethod
+    def _output_spec(shape: Any, names: Sequence[str]) -> Optional[OutputSpec]:
+        if shape is None:
+            return None
+        spec = OutputSpec.of(shape)
+        if spec.mode == "tool" and spec.name in names:
+            raise ConfigError(f"the output tool is named {spec.name!r}, like a tool of the agent: give the output another name")
+        return spec
+
+    def _pick_output(self, shape: Any) -> Optional[OutputSpec]:
+        return self._output if shape is None else self._output_spec(shape, self._names)
 
     @staticmethod
     def _messages(task: Task) -> tuple[Message, ...]:
@@ -146,7 +161,7 @@ class Agent:
             return None
         return Durable(self._run_store, self._unfinished, checkpoint, session)
 
-    async def _setup(self, task: Task, session: Optional[str]) -> tuple[tuple[Message, ...], RunSetup]:
+    async def _setup(self, task: Task, session: Optional[str], output: Any = None) -> tuple[tuple[Message, ...], RunSetup]:
         """Load the session and recall notes: the messages to start from, and what the run adds to the agent's setup."""
         new = self._messages(task)
         messages = new
@@ -163,43 +178,50 @@ class Agent:
             on_done = self._saver(session, saved.version if saved is not None else None)
         extra = await self._recalled(_last_user_text(new), prelude)
         return messages, RunSetup(prelude=tuple(prelude), system_extra=extra, cache_key=session, on_done=on_done,
-                                  durable=self._durable(session))
+                                  durable=self._durable(session), output=self._pick_output(output))
 
-    async def run(self, task: Task, *, cancel: Optional[CancelToken] = None, session: Optional[str] = None) -> RunResult:
+    async def run(self, task: Task, *, cancel: Optional[CancelToken] = None, session: Optional[str] = None,
+                  output: Any = None) -> RunResult:
         """Run to the end. ``task`` is a string, or the messages of a conversation to carry on.
+
+        With ``output`` (a pydantic model, any type pydantic reads, a JSON Schema dict, or an ``OutputSpec``), the final answer
+        must fit it: ``result.output`` holds it as data and ``result.output_as(Model)`` gives it typed. An answer that does not
+        fit goes back to the model with what is wrong; if it never fits, ``result.stop`` is ``invalid_output``. Without it, the
+        agent's own output setting is used, if it has one.
 
         With ``session``, the saved conversation of that id is loaded first (a turn cut short is repaired), the task is added
         to it, and the whole conversation is saved when the run ends, however it ends. Saving raises ``SessionConflict`` if
         someone else saved that session in the meantime.
         """
-        messages, setup = await self._setup(task, session)
+        messages, setup = await self._setup(task, session, output)
         token = current_session.set(session)
         try:
             return await self._runner.run(messages, cancel, setup)
         finally:
             current_session.reset(token)
 
-    async def stream(self, task: Task, *, cancel: Optional[CancelToken] = None,
-                     session: Optional[str] = None) -> AsyncIterator[Event]:
-        """Run, and give each event as it happens. ``session`` works as in ``run``."""
-        messages, setup = await self._setup(task, session)
+    async def stream(self, task: Task, *, cancel: Optional[CancelToken] = None, session: Optional[str] = None,
+                     output: Any = None) -> AsyncIterator[Event]:
+        """Run, and give each event as it happens. ``session`` and ``output`` work as in ``run``."""
+        messages, setup = await self._setup(task, session, output)
         current_session.set(session)
         async for event in self._runner.stream(messages, cancel, setup):
             yield event
 
-    def run_sync(self, task: Task, *, session: Optional[str] = None) -> RunResult:
+    def run_sync(self, task: Task, *, session: Optional[str] = None, output: Any = None) -> RunResult:
         """``run`` for code that is not async. Not for use inside a running event loop."""
-        return asyncio.run(self.run(task, session=session))
+        return asyncio.run(self.run(task, session=session, output=output))
 
     async def resume(self, run_id: str, *, decisions: Optional[Mapping[str, Decision]] = None,
-                     cancel: Optional[CancelToken] = None) -> RunResult:
+                     cancel: Optional[CancelToken] = None, output: Any = None) -> RunResult:
         """Carry on a durable run from its last checkpoint, in this process or another.
 
         Tool calls that already have a result are not run again. A call that had begun and left no result is closed with an
         error, or run again, as ``unfinished`` says. ``decisions`` answers the calls a paused run waits for, by call id: ``True``
         approves, ``False`` refuses (the model reads the refusal), or give an ``ApprovalDecision``. A call with no decision
         pauses the run again. Resuming a run that finished, or that does not exist, is a ``ConfigError``; resuming one that
-        another process resumed first is a ``RunConflict``.
+        another process resumed first is a ``RunConflict``. A run that must end with an ``output`` needs it again here, unless
+        the agent has its own output setting.
         """
         if self._run_store is None:
             raise ConfigError("no run store: set [durable] dir in the configuration, or give run_store")
@@ -220,7 +242,7 @@ class Agent:
             on_done = self._saver(checkpoint.session_id, saved.version if saved is not None else None)
         extra = await self._recalled(checkpoint.task, prelude)
         setup = RunSetup(prelude=tuple(prelude), system_extra=extra, cache_key=checkpoint.session_id, on_done=on_done,
-                         durable=self._durable(checkpoint.session_id, checkpoint))
+                         durable=self._durable(checkpoint.session_id, checkpoint), output=self._pick_output(output))
         decided = resume_decisions.set(dict(decisions or {}))
         current = current_session.set(checkpoint.session_id)
         try:
