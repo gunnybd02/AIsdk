@@ -4,6 +4,7 @@ from typing import Any, Literal, Optional
 from pydantic import Field
 
 from aisdk.contract.messages import Frozen
+from aisdk.contract.output import OutputConfig
 from aisdk.contract.usage import Price
 
 
@@ -154,6 +155,8 @@ class AgentConfig(Frozen):
     memory: MemoryConfig = Field(default_factory=MemoryConfig)
     instructions: InstructionsConfig = Field(default_factory=InstructionsConfig)
     durable: DurableConfig = Field(default_factory=DurableConfig)
+    output: Optional[OutputConfig] = None
+    """The shape of the final answer: with it, the run's ``output`` is data checked against a schema (see ``OutputConfig``)."""
     provider_options: dict[str, dict[str, Any]] = Field(default_factory=dict)
     """Options for the provider adapters, by provider name: for ``openrouter``, ``only``/``order``/``allow_fallbacks`` to pin
     which hosts serve the model, ``reasoning``, ``base_url``..."""

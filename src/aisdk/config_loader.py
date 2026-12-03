@@ -16,6 +16,7 @@ from aisdk.adapters.filesession import FileSessionStore
 from aisdk.adapters.mcp import McpServer
 from aisdk.contract.config import AgentConfig
 from aisdk.contract.gateway import GatewayConfig
+from aisdk.contract.output import OutputConfig
 from aisdk.contract.errors import ConfigError
 from aisdk.contract.model import split_model
 from aisdk.core.agent import Agent, ResumeApprover, current_session
@@ -25,6 +26,7 @@ from aisdk.core.fallback import FallbackMiddleware
 from aisdk.core.context import context_middleware
 from aisdk.core.guards import guards_middleware
 from aisdk.core.memory import memory_tools
+from aisdk.core.output import OutputSpec
 from aisdk.core.pipeline import Middleware, compose
 from aisdk.core.policy import policy_middleware
 from aisdk.core.retry import RetryMiddleware
@@ -133,6 +135,39 @@ def _tool_from(reference: str) -> Tool:
     if callable(target):
         return function_tool(target)
     raise ConfigError(f"tool {reference!r}: it is neither a tool nor a function")
+
+
+def output_spec(config: OutputConfig, *, base: Union[str, Path, None] = None) -> OutputSpec:
+    """The output spec of a configuration: its schema written in the file, read from ``schema_file`` (a JSON file, relative to
+    ``base`` or the working folder), or made from the pydantic model ``module:Class``. A wrong one is a ``ConfigError``."""
+    if config.model is not None:
+        module_name, _, attribute = config.model.partition(":")
+        try:
+            model = getattr(importlib.import_module(module_name), attribute)
+        except ImportError as e:
+            raise ConfigError(f"output model {config.model!r}: cannot import {module_name}: {e}") from None
+        except AttributeError:
+            raise ConfigError(f"output model {config.model!r}: {module_name} has no {attribute}") from None
+        try:
+            return OutputSpec.from_config(config, model=model)
+        except ConfigError:
+            raise
+        except Exception as e:  # not a type pydantic can read
+            raise ConfigError(f"output model {config.model!r}: {e}") from None
+    if config.schema_file is not None:
+        file = Path(config.schema_file)
+        if not file.is_absolute() and base is not None:
+            file = Path(base) / file
+        try:
+            schema = json.loads(file.read_text(encoding="utf-8"))
+        except OSError as e:
+            raise ConfigError(f"output schema_file {file}: cannot read it: {e.strerror or e}") from None
+        except json.JSONDecodeError as e:
+            raise ConfigError(f"output schema_file {file}: not valid JSON ({e})") from None
+        if not isinstance(schema, (dict, bool)):
+            raise ConfigError(f"output schema_file {file}: a JSON Schema is an object")
+        return OutputSpec.from_config(config, schema=schema)
+    return OutputSpec.from_config(config)
 
 
 def build_agent(config: AgentConfig, *, providers: Sequence[ModelProvider] = (), tools: Sequence[Tool] = (),
@@ -258,4 +293,5 @@ def _build(config: AgentConfig, providers: Sequence[ModelProvider], tools: Seque
                  clock=clock, stream=config.stream, max_tokens=config.max_tokens, tool_search=config.tool_search,
                  on_max_tokens=config.on_max_tokens, max_continuations=config.max_continuations,
                  extra_system=extra_system, session_store=sessions, memory=memory, recall=config.memory.recall,
-                 run_store=runs, unfinished=config.durable.unfinished)
+                 run_store=runs, unfinished=config.durable.unfinished,
+                 output=output_spec(config.output) if config.output is not None else None)

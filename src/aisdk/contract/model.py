@@ -37,6 +37,10 @@ class ModelRequest(Frozen):
     cache_ttl: Optional[Literal["5m", "1h"]] = None
     stream: bool = False
     extra: dict[str, Any] = Field(default_factory=dict)
+    tool_choice: Optional[str] = None
+    """Which tool the model must call: None (the provider's default), ``auto``, ``any`` (some tool), ``none``, or a tool's name."""
+    response_format: Optional[dict[str, Any]] = None
+    """Ask for JSON that fits a schema, where the provider can: ``{"name": ..., "schema": {...}}``. Adapters that cannot ignore it."""
 
 
 class ModelResponse(Frozen):

@@ -221,6 +221,14 @@ class OpenAICompatProvider:
             body["tools"] = [{"type": "function", "function": {
                 "name": t.name, **({"description": t.description} if t.description else {}), "parameters": t.input_schema}}
                 for t in request.tools]
+            if request.tool_choice:
+                choice = request.tool_choice
+                body["tool_choice"] = ({"any": "required"}.get(choice, choice) if choice in ("auto", "any", "none")
+                                       else {"type": "function", "function": {"name": choice}})
+        if request.response_format:  # OpenAI's JSON schema mode; OpenRouter passes it to hosts that support it
+            body["response_format"] = {"type": "json_schema", "json_schema": {
+                "name": request.response_format.get("name", "output"), "schema": request.response_format.get("schema", {}),
+                "strict": False}}
         if request.temperature is not None:
             body["temperature"] = request.temperature
         routing = dict(self._options.get("provider") or {})
