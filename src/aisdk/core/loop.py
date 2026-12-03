@@ -57,10 +57,12 @@ class ModelReturned:
 
 @dataclass(frozen=True)
 class ToolsReturned:
-    """The tools finished: one result per call, in the order of the calls."""
+    """The tools finished: one result per call, in the order of the calls. ``usage`` is what tools spent on model calls of
+    their own (child agents): it counts in the run's usage and budget."""
 
     results: tuple[ToolResultPart, ...]
     now: float
+    usage: Usage = field(default_factory=Usage.zero)
 
 
 @dataclass(frozen=True)
@@ -270,6 +272,7 @@ def step(state: RunState, event_in: Input, *, budget: Budget, on_max_tokens: Lit
             return _finish(answered, "budget", hit=hit, text=response.text)
         return answered, [RunTools(calls=response.tool_calls)]
     if isinstance(event_in, ToolsReturned):
-        with_results = replace(state, messages=state.messages + (Message(role="user", content=event_in.results),))
+        with_results = replace(state, messages=state.messages + (Message(role="user", content=event_in.results),),
+                               usage=state.usage.plus(event_in.usage))
         return _go_on(with_results, event_in.now, budget)
     raise TypeError(f"the loop does not know what to do with {event_in!r}")
