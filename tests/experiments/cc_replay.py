@@ -17,6 +17,8 @@ name looks like a secret; the network proxy adds the OpenRouter key, so the toke
     python3 tests/experiments/cc_replay.py --check            # each workspace: tests red before, green at the commit
     python3 tests/experiments/cc_replay.py --run [--only C]   # the real runs; writes docs/experiments/cc-replay
     python3 tests/experiments/cc_replay.py --arms none,key,pin  # the cache proxy experiment; writes docs/experiments/cc-proxy
+    python3 tests/experiments/cc_replay.py --model openai/gpt-6-luna --host openai/flex --effort low [--hints] --out DIR
+                                                               # another model, through the AIsdk gateway (host, effort)
 
 Arms of the proxy experiment: ``none`` calls OpenRouter directly as before; ``key`` goes through ``cache_proxy`` which adds a
 cache key per run; ``pin`` adds the key and pins one host. Every arm records the host of each call (``provider`` in the stream).
@@ -211,7 +213,8 @@ def child_env(base: Mapping[str, str], **extra: str) -> dict[str, str]:
     return env
 
 
-def claude_env(ws: Path, config_dir: Path, base: Optional[Mapping[str, str]] = None, base_url: str = BASE_URL) -> dict[str, str]:
+def claude_env(ws: Path, config_dir: Path, base: Optional[Mapping[str, str]] = None, base_url: str = BASE_URL,
+               model: str = MODEL) -> dict[str, str]:
     env = child_env(base if base is not None else os.environ)
     if base_url.startswith("http://127.0.0.1"):  # the local proxy is reached directly, not through the network proxy
         for name in ("NO_PROXY", "no_proxy"):
@@ -219,23 +222,24 @@ def claude_env(ws: Path, config_dir: Path, base: Optional[Mapping[str, str]] = N
     env.update(CLAUDE_CONFIG_DIR=str(config_dir), ANTHROPIC_BASE_URL=base_url, ANTHROPIC_AUTH_TOKEN=PLACEHOLDER, ANTHROPIC_API_KEY="",
                PYTHONPATH=str(ws / "src"), PYTHONDONTWRITEBYTECODE="1", DISABLE_AUTOUPDATER="1",
                # Claude Code's helper calls (titles, summaries) default to a Claude model: keep every call on DeepSeek
-               ANTHROPIC_SMALL_FAST_MODEL=MODEL, ANTHROPIC_DEFAULT_HAIKU_MODEL=MODEL)
+               ANTHROPIC_SMALL_FAST_MODEL=model, ANTHROPIC_DEFAULT_HAIKU_MODEL=model)
     return env
 
 
-def claude_command(prompt: str, max_turns: int = MAX_TURNS) -> list[str]:
-    return ["claude", "-p", prompt, "--model", MODEL, "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+def claude_command(prompt: str, max_turns: int = MAX_TURNS, model: str = MODEL) -> list[str]:
+    return ["claude", "-p", prompt, "--model", model, "--output-format", "stream-json", "--verbose", "--include-partial-messages",
             "--permission-mode", "acceptEdits", "--allowedTools", ",".join(ALLOWED_TOOLS),
             "--disallowedTools", ",".join(DENIED_TOOLS), "--max-turns", str(max_turns)]
 
 
 def run_claude(ws: Path, prompt: str, timeout: int = TIMEOUT_S, max_turns: int = MAX_TURNS,
-               base_url: str = BASE_URL) -> tuple[list[str], float, str]:
+               base_url: str = BASE_URL, model: str = MODEL) -> tuple[list[str], float, str]:
     """Run Claude Code in ``ws``; the stream-json lines, the wall time, and how it ended (exit code or timeout)."""
     config_dir = Path(tempfile.mkdtemp(prefix="ccr-config-"))
     started = time.monotonic()
     try:
-        done = subprocess.run(claude_command(prompt, max_turns), cwd=ws, env=claude_env(ws, config_dir, base_url=base_url),
+        done = subprocess.run(claude_command(prompt, max_turns, model), cwd=ws,
+                              env=claude_env(ws, config_dir, base_url=base_url, model=model),
                               capture_output=True,
                               text=True, timeout=timeout)
         lines, ended = done.stdout.splitlines(), f"exit {done.returncode}"
@@ -502,6 +506,10 @@ class Result:
     proxy_calls: list = field(default_factory=list)  # what the proxy recorded (arms key and pin)
     system_hash: Optional[str] = None  # of the first call's system prompt, seen by the proxy
     system_change: Optional[dict] = None  # where the first system prompt differs from the previous run's of the same arm
+    model: Optional[str] = None  # another model than the default, run through the gateway
+    effort: Optional[str] = None  # the reasoning effort the gateway's route added
+    hints: bool = False  # the task named the source files to change
+    gateway_errors: list = field(default_factory=list)  # calls the upstream refused: status and its reason
 
 
 def source_lines(commit: str) -> int:
@@ -549,26 +557,56 @@ def system_change(before: str, now: str, context: int = 60) -> Optional[dict]:
             "before": scrub(before[lo:offset + context]), "after": scrub(now[lo:offset + context])}
 
 
+HINTS = "\n\nThe original change edited these files: {files}."
+
+
+def task_prompt(commit: str, hints: bool = False) -> str:
+    """The task for a commit; with ``hints``, it also names the source files the original change edited (more hand-holding)."""
+    prompt = PROMPT.format(tests=", ".join(test_files(commit)), subject=subject(commit))
+    return prompt + HINTS.format(files=", ".join(source_files(commit))) if hints else prompt
+
+
+def gateway_for(model: str, host: str, effort: Optional[str], ledger: Path):
+    """The AIsdk gateway of one run: the model pinned to ``host``, with ``effort`` as its reasoning effort."""
+    from aisdk.config_loader import gateway_config_from_dict
+    from aisdk.gateway import Gateway
+
+    route = {"match": model, "hosts": [host], **({"body": {"reasoning": {"effort": effort}}} if effort else {})}
+    return Gateway(gateway_config_from_dict({"listen": "127.0.0.1:0", "ledger": str(ledger), "routes": [route]}), environ={})
+
+
 def replay(commit: str, label: str, arm: Optional[str] = None, key_label: Optional[str] = None,
-           previous_system: Optional[str] = None) -> tuple[Result, str, str]:
+           previous_system: Optional[str] = None, model: str = MODEL, effort: Optional[str] = None, hints: bool = False,
+           host: Optional[str] = None) -> tuple[Result, str, str]:
     """One run. Without ``arm`` it is the first experiment (cost from the key as well). With ``arm`` it runs through the proxy
     for ``key`` and ``pin``, and returns the first system prompt the proxy saw, to compare with the next run of the arm."""
     total = oracle(commit)
     ws = workspace(commit)
     proxy: Optional[cache_proxy.Proxy] = None
+    gateway, ledger_dir = None, None
     try:
         before = run_tests(ws)
         tests = test_files(commit)
-        prompt = PROMPT.format(tests=", ".join(tests), subject=subject(commit))
+        prompt = task_prompt(commit, hints)
         base_url = BASE_URL
+        if host is not None:
+            ledger_dir = Path(tempfile.mkdtemp(prefix="ccr-ledger-"))
+            gateway = gateway_for(model, host, effort, ledger_dir / "ledger.jsonl").start()
+            base_url = gateway.base_url
         if arm in ("key", "pin"):
             proxy = cache_proxy.Proxy(arm, key=f"ccr-{key_label or label}-{arm}", pin=PIN_HOST if arm == "pin" else None).start()
             base_url = proxy.base_url
         spent_before = settled_usage() if arm is None else 0.0
-        lines, seconds, ended = run_claude(ws, prompt, base_url=base_url)
+        lines, seconds, ended = run_claude(ws, prompt, base_url=base_url, model=model)
         spent_after = settled_usage() if arm is None else 0.0
         stream = parse_stream(lines)
         records = proxy.records() if proxy else []
+        refused = []
+        if gateway is not None:
+            from aisdk.core.gateway import read_ledger
+            path = ledger_dir / "ledger.jsonl"
+            calls = read_ledger(path.read_text().splitlines()) if path.exists() else []
+            refused = [f"{c.status}: {c.error or '?'} [{', '.join(c.sent_keys)}]" for c in calls if c.status >= 400]
         first_system = proxy.first_system if proxy else ""
         patch = diff_of(ws)
         graded = grade(ws, commit_tests=tests, expected_src=source_files(commit), expected_total=total, before=before)
@@ -587,11 +625,16 @@ def replay(commit: str, label: str, arm: Optional[str] = None, key_label: Option
             first_turn_cache_read=stream.turns[0].cache_read if stream.turns else 0, proxy_calls=records,
             system_hash=records[0]["system_hash"] if records else None,
             system_change=system_change(previous_system, first_system) if previous_system and first_system else None,
+            model=model if model != MODEL else None, effort=effort, hints=hints, gateway_errors=[scrub(e)[:600] for e in refused],
         )
         return result, patch, first_system
     finally:
         if proxy:
             proxy.close()
+        if gateway is not None:
+            gateway.close()
+        if ledger_dir is not None:
+            shutil.rmtree(ledger_dir, ignore_errors=True)
         shutil.rmtree(ws, ignore_errors=True)
 
 
@@ -613,12 +656,22 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--run", action="store_true", help="run Claude Code on every commit")
     parser.add_argument("--only", nargs="*", help="commits to run (default: all, then the rerun)")
     parser.add_argument("--arms", help="the cache proxy experiment: arms to run for each commit, such as none,key,pin")
+    parser.add_argument("--model", help="another model (an OpenRouter id), run through the gateway pinned to --host")
+    parser.add_argument("--host", help="the OpenRouter host to pin the model to, such as openai/flex")
+    parser.add_argument("--effort", help="the reasoning effort the gateway adds: minimal, low, medium or high")
+    parser.add_argument("--hints", action="store_true", help="name the source files to change in the task")
+    parser.add_argument("--out", help="the folder for this variant's results.json")
+    parser.add_argument("--budget", type=float, default=0.7, help="stop the variant once its calls cost this much")
     args = parser.parse_args(argv)
     if args.check:
         check(COMMITS)
         return 0
     if args.arms:
         return run_arms(args.arms.split(","), args.only)
+    if args.model or args.out:
+        if not (args.model and args.host and args.out):
+            parser.error("a variant needs --model, --host and --out")
+        return run_variant(args.model, args.host, args.effort, args.hints, Path(args.out), args.only, args.budget)
     if not args.run:
         parser.print_help()
         return 2
@@ -660,6 +713,29 @@ def arm_plan(arms: Iterable[str], only: Optional[Iterable[str]] = None) -> list[
         raise ValueError(f"arms are some of {ARMS}")
     runs = [(c, c) for c in (only or COMMITS)] + ([] if only else [(RERUN, f"{RERUN}-run2")])
     return [(commit, label, arm) for commit, label in runs for arm in arms]
+
+
+def variant_label(commit: str, effort: Optional[str], hints: bool) -> str:
+    return f"{commit}:{effort or 'default'}{'+hints' if hints else ''}"
+
+
+def run_variant(model: str, host: str, effort: Optional[str], hints: bool, out: Path, only: Optional[list[str]] = None,
+                budget: float = 0.7) -> int:
+    """One model, host, effort and level of hints on the eight commits; the cost is what the stream says each call cost."""
+    extra = {"experiment": "model variant", "model": model, "host": host, "effort": effort, "hints": hints, "budget_usd": budget}
+    results: list[Result] = []
+    for commit in (only or COMMITS):
+        spent = sum(r.calls_cost_usd or 0 for r in results)
+        if spent >= budget:
+            print(f"budget reached (${spent:.4f}); stopping before {commit}", flush=True)
+            break
+        result, _, _ = replay(commit, variant_label(commit, effort, hints), model=model, effort=effort, hints=hints, host=host)
+        results.append(result)
+        save(results, out, extra)
+        print(f"{result.label}: solved={result.solved} {result.grade['commit_tests_passed']}/{result.grade['commit_tests_total']} "
+              f"turns={result.turns} {result.seconds}s calls ${result.calls_cost_usd} hit={result.hit_rate} "
+              f"refused={len(result.gateway_errors)} ended={result.ended}", flush=True)
+    return 0
 
 
 def run_arms(arms: list[str], only: Optional[list[str]] = None) -> int:

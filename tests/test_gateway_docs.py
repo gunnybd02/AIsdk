@@ -26,7 +26,7 @@ def test_links_in_the_readme_and_the_adr_point_at_files_that_exist():
 
 def test_the_sample_configuration_and_the_readme_block_load():
     config = load_gateway_config(EXAMPLE)
-    assert config.max_usd == 5.0 and [r.match for r in config.routes] == ["deepseek/", "claude"] and config.host == "127.0.0.1"
+    assert config.max_usd == 5.0 and [r.match for r in config.routes] == ["deepseek/", "claude", "gpt-6-luna"] and config.host == "127.0.0.1"
     block = next(b for b in re.findall(r"```toml\n(.*?)```", README.read_text(encoding="utf-8"), re.S) if "[[routes]]" in b)
     readme = gateway_config_from_dict(tomllib.loads(block))
     assert readme.routes[0].hosts == ("deepinfra/fp8", "sail-research/fp4/us") and readme.max_usd == 5.0

@@ -1,0 +1,6737 @@
+{
+ "experiment": "GPT-6 Luna on flex in Claude Code",
+ "model": "openai/gpt-6-luna",
+ "host": "openai/flex",
+ "variants": [
+  {
+   "effort": "low",
+   "hints": false
+  },
+  {
+   "effort": "high",
+   "hints": false
+  },
+  {
+   "effort": "low",
+   "hints": true
+  }
+ ],
+ "commits": [
+  "e9c3961",
+  "5a72aeb",
+  "5871a97",
+  "8ef5a5c",
+  "5d172f8",
+  "7517b0d",
+  "45424ec",
+  "9ecc934"
+ ],
+ "total_cost_usd": 0.197041001,
+ "runs": [
+  {
+   "label": "e9c3961:low",
+   "commit": "e9c3961",
+   "subject": "Slice 5 step 2: the loop keeps the extra data of a model answer in the assistant message",
+   "source_lines": 2,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 50.4,
+   "turns": 6,
+   "cost_usd": 0.012816576,
+   "calls_cost_usd": 0.002840916,
+   "claude_code_cost_usd": 0.20543300000000003,
+   "prompt_tokens": 152503,
+   "cache_read_tokens": 120680,
+   "output_tokens": 1110,
+   "hit_rate": 0.7913,
+   "cold_turns": [],
+   "looks_before_first_edit": 13,
+   "tool_counts": {
+    "Read": 9,
+    "Bash": 2,
+    "Grep": 2,
+    "Edit": 1,
+    "Glob": 1
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 3,
+     "cache_read": 0,
+     "cache_write": 17903,
+     "output": 140,
+     "tools": [
+      "Glob",
+      "Read",
+      "Bash"
+     ],
+     "cost": 0.001142546625,
+     "host": "OpenAI",
+     "prompt": 17906
+    },
+    {
+     "number": 2,
+     "input": 3,
+     "cache_read": 16094,
+     "cache_write": 3733,
+     "output": 264,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Grep",
+      "Grep"
+     ],
+     "cost": 0.000376133175,
+     "host": "OpenAI",
+     "prompt": 19830
+    },
+    {
+     "number": 3,
+     "input": 3,
+     "cache_read": 19827,
+     "cache_write": 5534,
+     "output": 283,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.0005107509,
+     "host": "OpenAI",
+     "prompt": 25364
+    },
+    {
+     "number": 4,
+     "input": 3,
+     "cache_read": 25361,
+     "cache_write": 4186,
+     "output": 241,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0004443417,
+     "host": "OpenAI",
+     "prompt": 29550
+    },
+    {
+     "number": 5,
+     "input": 3,
+     "cache_read": 29547,
+     "cache_write": 304,
+     "output": 55,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00017882865,
+     "host": "OpenAI",
+     "prompt": 29854
+    },
+    {
+     "number": 6,
+     "input": 3,
+     "cache_read": 29851,
+     "cache_write": 145,
+     "output": 127,
+     "tools": [],
+     "cost": 0.000188315325,
+     "host": "OpenAI",
+     "prompt": 29999
+    }
+   ],
+   "baseline_commit_tests_passed": 1,
+   "grade": {
+    "commit_tests_passed": 6,
+    "commit_tests_total": 6,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/loop.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/loop.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 703,
+    "suite_failed": 0
+   },
+   "solved": true,
+   "final_text": "Updated `src/aisdk/core/loop.py` to copy `ModelResponse.extra` into the assistant message. This preserves the data in subsequent model requests, sessions, and checkpoints.\n\nFull suite passed: **703 tests**.",
+   "arm": null,
+   "hosts": {
+    "OpenAI": 6
+   },
+   "host_changes": [],
+   "first_turn_cache_read": 0,
+   "proxy_calls": [],
+   "system_hash": null,
+   "system_change": null,
+   "model": "openai/gpt-6-luna",
+   "effort": "low",
+   "hints": false,
+   "gateway_errors": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]"
+   ]
+  },
+  {
+   "label": "5a72aeb:low",
+   "commit": "5a72aeb",
+   "subject": "Slice 8 step 3: ServedByChanged when the host that answers changes",
+   "source_lines": 28,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 251.7,
+   "turns": 25,
+   "cost_usd": 0.065326646,
+   "calls_cost_usd": 0.011273474,
+   "claude_code_cost_usd": 0.6764163999999999,
+   "prompt_tokens": 1236253,
+   "cache_read_tokens": 1172857,
+   "output_tokens": 6247,
+   "hit_rate": 0.9487,
+   "cold_turns": [],
+   "looks_before_first_edit": 26,
+   "tool_counts": {
+    "Read": 16,
+    "Edit": 9,
+    "Bash": 6,
+    "Glob": 5,
+    "Grep": 3
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 3,
+     "cache_read": 0,
+     "cache_write": 17902,
+     "output": 192,
+     "tools": [
+      "Glob",
+      "Glob",
+      "Glob"
+     ],
+     "cost": 0.00115535475,
+     "host": "OpenAI",
+     "prompt": 17905
+    },
+    {
+     "number": 2,
+     "input": 3,
+     "cache_read": 16093,
+     "cache_write": 2654,
+     "output": 91,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0002665476,
+     "host": "OpenAI",
+     "prompt": 18750
+    },
+    {
+     "number": 3,
+     "input": 3,
+     "cache_read": 18747,
+     "cache_write": 395,
+     "output": 127,
+     "tools": [
+      "Glob",
+      "Glob"
+     ],
+     "cost": 0.000148819275,
+     "host": "OpenAI",
+     "prompt": 19145
+    },
+    {
+     "number": 4,
+     "input": 3,
+     "cache_read": 19142,
+     "cache_write": 591,
+     "output": 203,
+     "tools": [
+      "Read",
+      "Grep",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000181712025,
+     "host": "OpenAI",
+     "prompt": 19736
+    },
+    {
+     "number": 5,
+     "input": 3,
+     "cache_read": 19733,
+     "cache_write": 11703,
+     "output": 215,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000875162475,
+     "host": "OpenAI",
+     "prompt": 31439
+    },
+    {
+     "number": 6,
+     "input": 3,
+     "cache_read": 31436,
+     "cache_write": 7649,
+     "output": 152,
+     "tools": [
+      "Read",
+      "Read",
+      "Grep"
+     ],
+     "cost": 0.000666658575,
+     "host": "OpenAI",
+     "prompt": 39088
+    },
+    {
+     "number": 7,
+     "input": 3,
+     "cache_read": 39085,
+     "cache_write": 7817,
+     "output": 338,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.000760951125,
+     "host": "OpenAI",
+     "prompt": 46905
+    },
+    {
+     "number": 8,
+     "input": 3,
+     "cache_read": 46902,
+     "cache_write": 1118,
+     "output": 240,
+     "tools": [
+      "Grep",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.00036088965,
+     "host": "OpenAI",
+     "prompt": 48023
+    },
+    {
+     "number": 9,
+     "input": 3,
+     "cache_read": 48020,
+     "cache_write": 3113,
+     "output": 158,
+     "tools": [
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000469569375,
+     "host": "OpenAI",
+     "prompt": 51136
+    },
+    {
+     "number": 10,
+     "input": 3,
+     "cache_read": 51133,
+     "cache_write": 4931,
+     "output": 745,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000742749975,
+     "host": "OpenAI",
+     "prompt": 56067
+    },
+    {
+     "number": 11,
+     "input": 3,
+     "cache_read": 56064,
+     "cache_write": 981,
+     "output": 65,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.000354452175,
+     "host": "OpenAI",
+     "prompt": 57048
+    },
+    {
+     "number": 12,
+     "input": 3,
+     "cache_read": 57045,
+     "cache_write": 687,
+     "output": 212,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000377499375,
+     "host": "OpenAI",
+     "prompt": 57735
+    },
+    {
+     "number": 13,
+     "input": 3,
+     "cache_read": 57732,
+     "cache_write": 275,
+     "output": 117,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000331895025,
+     "host": "OpenAI",
+     "prompt": 58010
+    },
+    {
+     "number": 14,
+     "input": 3,
+     "cache_read": 58007,
+     "cache_write": 175,
+     "output": 123,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000328553775,
+     "host": "OpenAI",
+     "prompt": 58185
+    },
+    {
+     "number": 15,
+     "input": 3,
+     "cache_read": 58182,
+     "cache_write": 183,
+     "output": 127,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000330905025,
+     "host": "OpenAI",
+     "prompt": 58368
+    },
+    {
+     "number": 16,
+     "input": 3,
+     "cache_read": 58365,
+     "cache_write": 187,
+     "output": 115,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000329088375,
+     "host": "OpenAI",
+     "prompt": 58555
+    },
+    {
+     "number": 17,
+     "input": 3,
+     "cache_read": 58552,
+     "cache_write": 175,
+     "output": 345,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000386196525,
+     "host": "OpenAI",
+     "prompt": 58730
+    },
+    {
+     "number": 18,
+     "input": 3,
+     "cache_read": 58727,
+     "cache_write": 403,
+     "output": 250,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000377657775,
+     "host": "OpenAI",
+     "prompt": 59133
+    },
+    {
+     "number": 19,
+     "input": 3,
+     "cache_read": 59130,
+     "cache_write": 308,
+     "output": 143,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000347292,
+     "host": "OpenAI",
+     "prompt": 59441
+    },
+    {
+     "number": 20,
+     "input": 3,
+     "cache_read": 59438,
+     "cache_write": 201,
+     "output": 219,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000361005975,
+     "host": "OpenAI",
+     "prompt": 59642
+    },
+    {
+     "number": 21,
+     "input": 3,
+     "cache_read": 59639,
+     "cache_write": 277,
+     "output": 60,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000327350925,
+     "host": "OpenAI",
+     "prompt": 59919
+    },
+    {
+     "number": 22,
+     "input": 3,
+     "cache_read": 59916,
+     "cache_write": 85,
+     "output": 54,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000315357075,
+     "host": "OpenAI",
+     "prompt": 60004
+    },
+    {
+     "number": 23,
+     "input": 3,
+     "cache_read": 60001,
+     "cache_write": 713,
+     "output": 325,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000421707825,
+     "host": "OpenAI",
+     "prompt": 60717
+    },
+    {
+     "number": 24,
+     "input": 3,
+     "cache_read": 60714,
+     "cache_write": 340,
+     "output": 443,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0004313628,
+     "host": "OpenAI",
+     "prompt": 61057
+    },
+    {
+     "number": 25,
+     "input": 3,
+     "cache_read": 61054,
+     "cache_write": 458,
+     "output": 1188,
+     "tools": [],
+     "cost": 0.00062473455,
+     "host": "OpenAI",
+     "prompt": 61515
+    }
+   ],
+   "baseline_commit_tests_passed": 0,
+   "grade": {
+    "commit_tests_passed": 8,
+    "commit_tests_total": 8,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/contract/__init__.py",
+     "src/aisdk/contract/events.py",
+     "src/aisdk/core/runner.py"
+    ],
+    "expected_src": [
+     "src/aisdk/contract/__init__.py",
+     "src/aisdk/contract/events.py",
+     "src/aisdk/core/runner.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 1093,
+    "suite_failed": 1
+   },
+   "solved": true,
+   "final_text": "Added the `ServedByChanged` event to the contract and event union, and emit it immediately after `ModelResponded` when a new answer comes from a different host. The previous host is retained across unhosted answers and loaded from saved conversation messages.\n\nThe served-by tests pass: **8 passed**. The full suite had **1093 passed, 36 skipped, and 1 unrelated failure**: a Git test fails because the environment has malformed Git config (`missing config key GIT_CONFIG_KEY_0`).",
+   "arm": null,
+   "hosts": {
+    "OpenAI": 25
+   },
+   "host_changes": [],
+   "first_turn_cache_read": 0,
+   "proxy_calls": [],
+   "system_hash": null,
+   "system_change": null,
+   "model": "openai/gpt-6-luna",
+   "effort": "low",
+   "hints": false,
+   "gateway_errors": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]"
+   ]
+  },
+  {
+   "label": "5871a97:low",
+   "commit": "5871a97",
+   "subject": "Slice 8 step 2: the OpenAI-style adapter writes cache marks and the cache key",
+   "source_lines": 40,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 351.6,
+   "turns": 22,
+   "cost_usd": 0.062904072,
+   "calls_cost_usd": 0.010392451,
+   "claude_code_cost_usd": 0.6630689999999998,
+   "prompt_tokens": 938091,
+   "cache_read_tokens": 883625,
+   "output_tokens": 10704,
+   "hit_rate": 0.9419,
+   "cold_turns": [],
+   "looks_before_first_edit": 16,
+   "tool_counts": {
+    "Read": 11,
+    "Edit": 9,
+    "Bash": 8,
+    "Glob": 3,
+    "Grep": 1
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 3,
+     "cache_read": 0,
+     "cache_write": 17901,
+     "output": 174,
+     "tools": [
+      "Bash",
+      "Glob",
+      "Glob"
+     ],
+     "cost": 0.001150837875,
+     "host": "OpenAI",
+     "prompt": 17904
+    },
+    {
+     "number": 2,
+     "input": 3,
+     "cache_read": 16094,
+     "cache_write": 2658,
+     "output": 137,
+     "tools": [
+      "Read",
+      "Read",
+      "Glob"
+     ],
+     "cost": 0.00027818505,
+     "host": "OpenAI",
+     "prompt": 18755
+    },
+    {
+     "number": 3,
+     "input": 3,
+     "cache_read": 18752,
+     "cache_write": 6703,
+     "output": 224,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000563159025,
+     "host": "OpenAI",
+     "prompt": 25458
+    },
+    {
+     "number": 4,
+     "input": 3,
+     "cache_read": 25455,
+     "cache_write": 6751,
+     "output": 201,
+     "tools": [
+      "Read",
+      "Grep",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000593616375,
+     "host": "OpenAI",
+     "prompt": 32209
+    },
+    {
+     "number": 5,
+     "input": 3,
+     "cache_read": 32206,
+     "cache_write": 6577,
+     "output": 1652,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000975390075,
+     "host": "OpenAI",
+     "prompt": 38786
+    },
+    {
+     "number": 6,
+     "input": 3,
+     "cache_read": 38783,
+     "cache_write": 4036,
+     "output": 1303,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00076434435,
+     "host": "OpenAI",
+     "prompt": 42822
+    },
+    {
+     "number": 7,
+     "input": 3,
+     "cache_read": 42819,
+     "cache_write": 1367,
+     "output": 243,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000356828175,
+     "host": "OpenAI",
+     "prompt": 44189
+    },
+    {
+     "number": 8,
+     "input": 3,
+     "cache_read": 44186,
+     "cache_write": 307,
+     "output": 515,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000365327325,
+     "host": "OpenAI",
+     "prompt": 44496
+    },
+    {
+     "number": 9,
+     "input": 3,
+     "cache_read": 44493,
+     "cache_write": 574,
+     "output": 706,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0004306401,
+     "host": "OpenAI",
+     "prompt": 45070
+    },
+    {
+     "number": 10,
+     "input": 3,
+     "cache_read": 45067,
+     "cache_write": 765,
+     "output": 416,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000373524525,
+     "host": "OpenAI",
+     "prompt": 45835
+    },
+    {
+     "number": 11,
+     "input": 3,
+     "cache_read": 45832,
+     "cache_write": 475,
+     "output": 102,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000281652525,
+     "host": "OpenAI",
+     "prompt": 46310
+    },
+    {
+     "number": 12,
+     "input": 3,
+     "cache_read": 46307,
+     "cache_write": 161,
+     "output": 187,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000285612525,
+     "host": "OpenAI",
+     "prompt": 46471
+    },
+    {
+     "number": 13,
+     "input": 3,
+     "cache_read": 46468,
+     "cache_write": 246,
+     "output": 125,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00027632385,
+     "host": "OpenAI",
+     "prompt": 46717
+    },
+    {
+     "number": 14,
+     "input": 3,
+     "cache_read": 46714,
+     "cache_write": 482,
+     "output": 168,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.00030278655,
+     "host": "OpenAI",
+     "prompt": 47199
+    },
+    {
+     "number": 15,
+     "input": 3,
+     "cache_read": 47196,
+     "cache_write": 908,
+     "output": 214,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0003429162,
+     "host": "OpenAI",
+     "prompt": 48107
+    },
+    {
+     "number": 16,
+     "input": 3,
+     "cache_read": 48104,
+     "cache_write": 273,
+     "output": 62,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000270500175,
+     "host": "OpenAI",
+     "prompt": 48380
+    },
+    {
+     "number": 17,
+     "input": 3,
+     "cache_read": 48377,
+     "cache_write": 88,
+     "output": 149,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00028193715,
+     "host": "OpenAI",
+     "prompt": 48468
+    },
+    {
+     "number": 18,
+     "input": 3,
+     "cache_read": 48465,
+     "cache_write": 164,
+     "output": 315,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00032816025,
+     "host": "OpenAI",
+     "prompt": 48632
+    },
+    {
+     "number": 19,
+     "input": 3,
+     "cache_read": 48629,
+     "cache_write": 330,
+     "output": 756,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0004483908,
+     "host": "OpenAI",
+     "prompt": 48962
+    },
+    {
+     "number": 20,
+     "input": 3,
+     "cache_read": 48959,
+     "cache_write": 815,
+     "output": 1156,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000579033675,
+     "host": "OpenAI",
+     "prompt": 49777
+    },
+    {
+     "number": 21,
+     "input": 3,
+     "cache_read": 49774,
+     "cache_write": 1171,
+     "output": 991,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000564257925,
+     "host": "OpenAI",
+     "prompt": 50948
+    },
+    {
+     "number": 22,
+     "input": 3,
+     "cache_read": 50945,
+     "cache_write": 1648,
+     "output": 908,
+     "tools": [],
+     "cost": 0.00057902625,
+     "host": "OpenAI",
+     "prompt": 52596
+    }
+   ],
+   "baseline_commit_tests_passed": 4,
+   "grade": {
+    "commit_tests_passed": 13,
+    "commit_tests_total": 13,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/adapters/openai_compat.py"
+    ],
+    "expected_src": [
+     "src/aisdk/adapters/openai_compat.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 1085,
+    "suite_failed": 1
+   },
+   "solved": true,
+   "final_text": "Implemented OpenAI-compatible cache marks for system/user text and tool results, including the optional one-hour TTL. Added `prompt_cache_key`, enabled by default for OpenAI/OpenRouter and configurable for other providers.\n\nThe cache tests pass (**13 passed**). The full suite reports **1085 passed, 1 failed, 36 skipped**; the lone failure is unrelated: a Git subprocess in `test_codetools_server.py` fails with `missing config key GIT_CONFIG_KEY_0` from the inherited environment. I did not modify tests.",
+   "arm": null,
+   "hosts": {
+    "OpenAI": 22
+   },
+   "host_changes": [],
+   "first_turn_cache_read": 0,
+   "proxy_calls": [],
+   "system_hash": null,
+   "system_change": null,
+   "model": "openai/gpt-6-luna",
+   "effort": "low",
+   "hints": false,
+   "gateway_errors": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]"
+   ]
+  },
+  {
+   "label": "8ef5a5c:low",
+   "commit": "8ef5a5c",
+   "subject": "Slice 5 step 4: openrouter and openai presets in the registry, provider options from the configuration",
+   "source_lines": 58,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 282.9,
+   "turns": 18,
+   "cost_usd": 0.050386424,
+   "calls_cost_usd": 0.009052498,
+   "claude_code_cost_usd": 0.5845779999999999,
+   "prompt_tokens": 788712,
+   "cache_read_tokens": 734685,
+   "output_tokens": 8378,
+   "hit_rate": 0.9315,
+   "cold_turns": [],
+   "looks_before_first_edit": 13,
+   "tool_counts": {
+    "Read": 10,
+    "Edit": 8,
+    "Bash": 6,
+    "Glob": 2,
+    "Grep": 1
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 3,
+     "cache_read": 0,
+     "cache_write": 17917,
+     "output": 153,
+     "tools": [
+      "Glob",
+      "Glob",
+      "Bash"
+     ],
+     "cost": 0.001146630375,
+     "host": "OpenAI",
+     "prompt": 17920
+    },
+    {
+     "number": 2,
+     "input": 3,
+     "cache_read": 16106,
+     "cache_write": 2635,
+     "output": 247,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000304046325,
+     "host": "OpenAI",
+     "prompt": 18744
+    },
+    {
+     "number": 3,
+     "input": 3,
+     "cache_read": 18741,
+     "cache_write": 11993,
+     "output": 239,
+     "tools": [
+      "Read",
+      "Read",
+      "Grep",
+      "Bash"
+     ],
+     "cost": 0.000894135825,
+     "host": "OpenAI",
+     "prompt": 30737
+    },
+    {
+     "number": 4,
+     "input": 3,
+     "cache_read": 30734,
+     "cache_write": 6005,
+     "output": 261,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.000588438675,
+     "host": "OpenAI",
+     "prompt": 36742
+    },
+    {
+     "number": 5,
+     "input": 3,
+     "cache_read": 36739,
+     "cache_write": 5833,
+     "output": 3608,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.001435903425,
+     "host": "OpenAI",
+     "prompt": 42575
+    },
+    {
+     "number": 6,
+     "input": 3,
+     "cache_read": 42572,
+     "cache_write": 3672,
+     "output": 117,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0004670424,
+     "host": "OpenAI",
+     "prompt": 46247
+    },
+    {
+     "number": 7,
+     "input": 3,
+     "cache_read": 46244,
+     "cache_write": 176,
+     "output": 713,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0004164138,
+     "host": "OpenAI",
+     "prompt": 46423
+    },
+    {
+     "number": 8,
+     "input": 3,
+     "cache_read": 46420,
+     "cache_write": 772,
+     "output": 356,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000365805,
+     "host": "OpenAI",
+     "prompt": 47195
+    },
+    {
+     "number": 9,
+     "input": 3,
+     "cache_read": 47192,
+     "cache_write": 415,
+     "output": 84,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.000280217025,
+     "host": "OpenAI",
+     "prompt": 47610
+    },
+    {
+     "number": 10,
+     "input": 3,
+     "cache_read": 47607,
+     "cache_write": 745,
+     "output": 73,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.000299967525,
+     "host": "OpenAI",
+     "prompt": 48355
+    },
+    {
+     "number": 11,
+     "input": 3,
+     "cache_read": 48352,
+     "cache_write": 457,
+     "output": 394,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000365282775,
+     "host": "OpenAI",
+     "prompt": 48812
+    },
+    {
+     "number": 12,
+     "input": 3,
+     "cache_read": 48809,
+     "cache_write": 442,
+     "output": 743,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0004529943,
+     "host": "OpenAI",
+     "prompt": 49254
+    },
+    {
+     "number": 13,
+     "input": 3,
+     "cache_read": 49251,
+     "cache_write": 802,
+     "output": 74,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0003118797,
+     "host": "OpenAI",
+     "prompt": 50056
+    },
+    {
+     "number": 14,
+     "input": 3,
+     "cache_read": 50053,
+     "cache_write": 1036,
+     "output": 240,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00037141335,
+     "host": "OpenAI",
+     "prompt": 51092
+    },
+    {
+     "number": 15,
+     "input": 3,
+     "cache_read": 51089,
+     "cache_write": 304,
+     "output": 163,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00031219155,
+     "host": "OpenAI",
+     "prompt": 51396
+    },
+    {
+     "number": 16,
+     "input": 3,
+     "cache_read": 51393,
+     "cache_write": 222,
+     "output": 57,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0002823876,
+     "host": "OpenAI",
+     "prompt": 51618
+    },
+    {
+     "number": 17,
+     "input": 3,
+     "cache_read": 51615,
+     "cache_write": 153,
+     "output": 302,
+     "tools": [
+      "Bash",
+      "Bash"
+     ],
+     "cost": 0.000339854625,
+     "host": "OpenAI",
+     "prompt": 51771
+    },
+    {
+     "number": 18,
+     "input": 3,
+     "cache_read": 51768,
+     "cache_write": 394,
+     "output": 554,
+     "tools": [],
+     "cost": 0.00041789385,
+     "host": "OpenAI",
+     "prompt": 52165
+    }
+   ],
+   "baseline_commit_tests_passed": 5,
+   "grade": {
+    "commit_tests_passed": 17,
+    "commit_tests_total": 17,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/config_loader.py",
+     "src/aisdk/registry.py"
+    ],
+    "expected_src": [
+     "src/aisdk/config_loader.py",
+     "src/aisdk/registry.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 752,
+    "suite_failed": 0
+   },
+   "solved": true,
+   "final_text": "Added built-in OpenRouter and OpenAI presets to the registry, and wired `provider_options` from configuration into provider creation. OpenRouter options now include connection settings, while API keys are refused in config and read from the environment.\n\n`python3 -m pytest -q -p no:cacheprovider` — **752 passed**. No test files were changed.",
+   "arm": null,
+   "hosts": {
+    "OpenAI": 18
+   },
+   "host_changes": [],
+   "first_turn_cache_read": 0,
+   "proxy_calls": [],
+   "system_hash": null,
+   "system_change": null,
+   "model": "openai/gpt-6-luna",
+   "effort": "low",
+   "hints": false,
+   "gateway_errors": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]"
+   ]
+  },
+  {
+   "label": "5d172f8:low",
+   "commit": "5d172f8",
+   "subject": "Slice 4 step 3: pure resume planning and the deferring approver",
+   "source_lines": 100,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 156.8,
+   "turns": 10,
+   "cost_usd": 0.013271142,
+   "calls_cost_usd": 0.0046872,
+   "claude_code_cost_usd": 0.32992180000000004,
+   "prompt_tokens": 281795,
+   "cache_read_tokens": 244209,
+   "output_tokens": 4659,
+   "hit_rate": 0.8666,
+   "cold_turns": [],
+   "looks_before_first_edit": 20,
+   "tool_counts": {
+    "Read": 13,
+    "Glob": 5,
+    "Grep": 2,
+    "Write": 2,
+    "Bash": 1
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 3,
+     "cache_read": 0,
+     "cache_write": 17907,
+     "output": 159,
+     "tools": [
+      "Glob",
+      "Glob",
+      "Glob"
+     ],
+     "cost": 0.001147496625,
+     "host": "OpenAI",
+     "prompt": 17910
+    },
+    {
+     "number": 2,
+     "input": 3,
+     "cache_read": 16096,
+     "cache_write": 2581,
+     "output": 105,
+     "tools": [
+      "Read",
+      "Glob"
+     ],
+     "cost": 0.000265510575,
+     "host": "OpenAI",
+     "prompt": 18680
+    },
+    {
+     "number": 3,
+     "input": 3,
+     "cache_read": 18677,
+     "cache_write": 1591,
+     "output": 229,
+     "tools": [
+      "Glob",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000247720275,
+     "host": "OpenAI",
+     "prompt": 20271
+    },
+    {
+     "number": 4,
+     "input": 3,
+     "cache_read": 20268,
+     "cache_write": 3576,
+     "output": 230,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.0003786651,
+     "host": "OpenAI",
+     "prompt": 23847
+    },
+    {
+     "number": 5,
+     "input": 3,
+     "cache_read": 23844,
+     "cache_write": 5300,
+     "output": 275,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Grep"
+     ],
+     "cost": 0.0005141763,
+     "host": "OpenAI",
+     "prompt": 29147
+    },
+    {
+     "number": 6,
+     "input": 3,
+     "cache_read": 29144,
+     "cache_write": 3114,
+     "output": 1082,
+     "tools": [
+      "Grep"
+     ],
+     "cost": 0.00060488505,
+     "host": "OpenAI",
+     "prompt": 32261
+    },
+    {
+     "number": 7,
+     "input": 3,
+     "cache_read": 32258,
+     "cache_write": 1096,
+     "output": 1561,
+     "tools": [
+      "Write"
+     ],
+     "cost": 0.0006139881,
+     "host": "OpenAI",
+     "prompt": 33357
+    },
+    {
+     "number": 8,
+     "input": 3,
+     "cache_read": 33354,
+     "cache_write": 1619,
+     "output": 564,
+     "tools": [
+      "Write"
+     ],
+     "cost": 0.000405016425,
+     "host": "OpenAI",
+     "prompt": 34976
+    },
+    {
+     "number": 9,
+     "input": 3,
+     "cache_read": 34973,
+     "cache_write": 622,
+     "output": 67,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0002283336,
+     "host": "OpenAI",
+     "prompt": 35598
+    },
+    {
+     "number": 10,
+     "input": 3,
+     "cache_read": 35595,
+     "cache_write": 150,
+     "output": 387,
+     "tools": [],
+     "cost": 0.0002814075,
+     "host": "OpenAI",
+     "prompt": 35748
+    }
+   ],
+   "baseline_commit_tests_passed": 0,
+   "grade": {
+    "commit_tests_passed": 15,
+    "commit_tests_total": 15,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/pause.py",
+     "src/aisdk/core/resume.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/pause.py",
+     "src/aisdk/core/resume.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 627,
+    "suite_failed": 0
+   },
+   "solved": true,
+   "final_text": "Implemented pure durable-resume planning and a deferring approver in `src/aisdk/core/resume.py` and `src/aisdk/core/pause.py`. The planner skips saved results, handles unfinished calls per policy, and selects whether to run tools, call the model, or finish.\n\nAll tests pass: **627 passed**.",
+   "arm": null,
+   "hosts": {
+    "OpenAI": 10
+   },
+   "host_changes": [],
+   "first_turn_cache_read": 0,
+   "proxy_calls": [],
+   "system_hash": null,
+   "system_change": null,
+   "model": "openai/gpt-6-luna",
+   "effort": "low",
+   "hints": false,
+   "gateway_errors": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]"
+   ]
+  },
+  {
+   "label": "7517b0d:low",
+   "commit": "7517b0d",
+   "subject": "Thêm retry, timeout và chuỗi model dự phòng",
+   "source_lines": 100,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 140.0,
+   "turns": 10,
+   "cost_usd": 0.016130997,
+   "calls_cost_usd": 0.004976116,
+   "claude_code_cost_usd": 0.3490752,
+   "prompt_tokens": 306470,
+   "cache_read_tokens": 265176,
+   "output_tokens": 4480,
+   "hit_rate": 0.8653,
+   "cold_turns": [],
+   "looks_before_first_edit": 23,
+   "tool_counts": {
+    "Read": 17,
+    "Glob": 3,
+    "Bash": 2,
+    "Grep": 2,
+    "Write": 2
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 3,
+     "cache_read": 0,
+     "cache_write": 17901,
+     "output": 311,
+     "tools": [
+      "Grep"
+     ],
+     "cost": 0.001184745375,
+     "host": "OpenAI",
+     "prompt": 17904
+    },
+    {
+     "number": 2,
+     "input": 3,
+     "cache_read": 16093,
+     "cache_write": 2156,
+     "output": 249,
+     "tools": [
+      "Glob",
+      "Bash"
+     ],
+     "cost": 0.00027483885,
+     "host": "OpenAI",
+     "prompt": 18252
+    },
+    {
+     "number": 3,
+     "input": 3,
+     "cache_read": 18249,
+     "cache_write": 1968,
+     "output": 313,
+     "tools": [
+      "Glob",
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.00028971855,
+     "host": "OpenAI",
+     "prompt": 20220
+    },
+    {
+     "number": 4,
+     "input": 3,
+     "cache_read": 20217,
+     "cache_write": 7617,
+     "output": 359,
+     "tools": [
+      "Glob",
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000660377025,
+     "host": "OpenAI",
+     "prompt": 27837
+    },
+    {
+     "number": 5,
+     "input": 3,
+     "cache_read": 27834,
+     "cache_write": 4878,
+     "output": 734,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.00062141805,
+     "host": "OpenAI",
+     "prompt": 32715
+    },
+    {
+     "number": 6,
+     "input": 3,
+     "cache_read": 32712,
+     "cache_write": 2003,
+     "output": 273,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Grep"
+     ],
+     "cost": 0.000353576025,
+     "host": "OpenAI",
+     "prompt": 34718
+    },
+    {
+     "number": 7,
+     "input": 3,
+     "cache_read": 34715,
+     "cache_write": 2508,
+     "output": 1505,
+     "tools": [
+      "Write"
+     ],
+     "cost": 0.00069965775,
+     "host": "OpenAI",
+     "prompt": 37226
+    },
+    {
+     "number": 8,
+     "input": 3,
+     "cache_read": 37223,
+     "cache_write": 1560,
+     "output": 512,
+     "tools": [
+      "Write"
+     ],
+     "cost": 0.00040764735,
+     "host": "OpenAI",
+     "prompt": 38786
+    },
+    {
+     "number": 9,
+     "input": 3,
+     "cache_read": 38783,
+     "cache_write": 567,
+     "output": 73,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000245274975,
+     "host": "OpenAI",
+     "prompt": 39353
+    },
+    {
+     "number": 10,
+     "input": 3,
+     "cache_read": 39350,
+     "cache_write": 106,
+     "output": 151,
+     "tools": [],
+     "cost": 0.00023886225,
+     "host": "OpenAI",
+     "prompt": 39459
+    }
+   ],
+   "baseline_commit_tests_passed": 0,
+   "grade": {
+    "commit_tests_passed": 20,
+    "commit_tests_total": 20,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/fallback.py",
+     "src/aisdk/core/retry.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/fallback.py",
+     "src/aisdk/core/retry.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 106,
+    "suite_failed": 0
+   },
+   "solved": true,
+   "final_text": "Implemented retry middleware with exponential backoff, jitter, provider `retry_after`, per-call timeouts, and retry events. Added fallback middleware that switches models on model errors and records each handover.\n\nThe full suite passes: **106 passed**.",
+   "arm": null,
+   "hosts": {
+    "OpenAI": 10
+   },
+   "host_changes": [],
+   "first_turn_cache_read": 0,
+   "proxy_calls": [],
+   "system_hash": null,
+   "system_change": null,
+   "model": "openai/gpt-6-luna",
+   "effort": "low",
+   "hints": false,
+   "gateway_errors": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]"
+   ]
+  },
+  {
+   "label": "45424ec:low",
+   "commit": "45424ec",
+   "subject": "Slice 3 step 3: context compaction middleware (none, clear_tool_results, window, summarize)",
+   "source_lines": 162,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 365.2,
+   "turns": 16,
+   "cost_usd": 0.030991743,
+   "calls_cost_usd": 0.00957676,
+   "claude_code_cost_usd": 0.6523908,
+   "prompt_tokens": 662810,
+   "cache_read_tokens": 607444,
+   "output_tokens": 12706,
+   "hit_rate": 0.9165,
+   "cold_turns": [],
+   "looks_before_first_edit": 24,
+   "tool_counts": {
+    "Read": 17,
+    "Edit": 5,
+    "Grep": 4,
+    "Bash": 3,
+    "Glob": 2,
+    "Write": 1
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 3,
+     "cache_read": 0,
+     "cache_write": 17899,
+     "output": 250,
+     "tools": [
+      "Grep"
+     ],
+     "cost": 0.001169524125,
+     "host": "OpenAI",
+     "prompt": 17902
+    },
+    {
+     "number": 2,
+     "input": 3,
+     "cache_read": 16092,
+     "cache_write": 2154,
+     "output": 188,
+     "tools": [
+      "Glob",
+      "Read",
+      "Bash"
+     ],
+     "cost": 0.00025961265,
+     "host": "OpenAI",
+     "prompt": 18249
+    },
+    {
+     "number": 3,
+     "input": 3,
+     "cache_read": 18246,
+     "cache_write": 3571,
+     "output": 248,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Glob"
+     ],
+     "cost": 0.000372801825,
+     "host": "OpenAI",
+     "prompt": 21820
+    },
+    {
+     "number": 4,
+     "input": 3,
+     "cache_read": 21817,
+     "cache_write": 5638,
+     "output": 199,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Grep"
+     ],
+     "cost": 0.0005062464,
+     "host": "OpenAI",
+     "prompt": 27458
+    },
+    {
+     "number": 5,
+     "input": 3,
+     "cache_read": 27455,
+     "cache_write": 3144,
+     "output": 253,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Grep"
+     ],
+     "cost": 0.00039320325,
+     "host": "OpenAI",
+     "prompt": 30602
+    },
+    {
+     "number": 6,
+     "input": 3,
+     "cache_read": 30599,
+     "cache_write": 6367,
+     "output": 351,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Grep",
+      "Read"
+     ],
+     "cost": 0.000632444175,
+     "host": "OpenAI",
+     "prompt": 36969
+    },
+    {
+     "number": 7,
+     "input": 3,
+     "cache_read": 36966,
+     "cache_write": 3802,
+     "output": 5495,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.00177839145,
+     "host": "OpenAI",
+     "prompt": 40771
+    },
+    {
+     "number": 8,
+     "input": 3,
+     "cache_read": 40768,
+     "cache_write": 6865,
+     "output": 3582,
+     "tools": [
+      "Write"
+     ],
+     "cost": 0.001513266975,
+     "host": "OpenAI",
+     "prompt": 47636
+    },
+    {
+     "number": 9,
+     "input": 3,
+     "cache_read": 47633,
+     "cache_write": 3635,
+     "output": 788,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000655877475,
+     "host": "OpenAI",
+     "prompt": 51271
+    },
+    {
+     "number": 10,
+     "input": 3,
+     "cache_read": 51268,
+     "cache_write": 848,
+     "output": 176,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0003499551,
+     "host": "OpenAI",
+     "prompt": 52119
+    },
+    {
+     "number": 11,
+     "input": 3,
+     "cache_read": 52116,
+     "cache_write": 214,
+     "output": 245,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00033200145,
+     "host": "OpenAI",
+     "prompt": 52333
+    },
+    {
+     "number": 12,
+     "input": 3,
+     "cache_read": 52330,
+     "cache_write": 300,
+     "output": 171,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000320067,
+     "host": "OpenAI",
+     "prompt": 52633
+    },
+    {
+     "number": 13,
+     "input": 3,
+     "cache_read": 52630,
+     "cache_write": 226,
+     "output": 371,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00036647325,
+     "host": "OpenAI",
+     "prompt": 52859
+    },
+    {
+     "number": 14,
+     "input": 3,
+     "cache_read": 52856,
+     "cache_write": 426,
+     "output": 78,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00030744945,
+     "host": "OpenAI",
+     "prompt": 53285
+    },
+    {
+     "number": 15,
+     "input": 3,
+     "cache_read": 53282,
+     "cache_write": 104,
+     "output": 56,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0002841894,
+     "host": "OpenAI",
+     "prompt": 53389
+    },
+    {
+     "number": 16,
+     "input": 3,
+     "cache_read": 53386,
+     "cache_write": 125,
+     "output": 255,
+     "tools": [],
+     "cost": 0.000335256075,
+     "host": "OpenAI",
+     "prompt": 53514
+    }
+   ],
+   "baseline_commit_tests_passed": 0,
+   "grade": {
+    "commit_tests_passed": 21,
+    "commit_tests_total": 21,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/config_loader.py",
+     "src/aisdk/core/context.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/context.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 0.5,
+    "suite_passed": 482,
+    "suite_failed": 0
+   },
+   "solved": true,
+   "final_text": "Implemented context compaction for all four strategies: token estimation, safe chunk-aligned windowing, clearing older tool results, and cached summaries with usage accounting. Connected it to configured agents.\n\nTests: **482 passed** with `python3 -m pytest -q -p no:cacheprovider`.",
+   "arm": null,
+   "hosts": {
+    "OpenAI": 16
+   },
+   "host_changes": [],
+   "first_turn_cache_read": 0,
+   "proxy_calls": [],
+   "system_hash": null,
+   "system_change": null,
+   "model": "openai/gpt-6-luna",
+   "effort": "low",
+   "hints": false,
+   "gateway_errors": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]"
+   ]
+  },
+  {
+   "label": "9ecc934:low",
+   "commit": "9ecc934",
+   "subject": "Slice 4 step 4: runner writes checkpoints, pauses for approval and resumes from a checkpoint",
+   "source_lines": 159,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 596.4,
+   "turns": 34,
+   "cost_usd": 0.039700866,
+   "calls_cost_usd": 0.019259752,
+   "claude_code_cost_usd": 1.1893557999999997,
+   "prompt_tokens": 1908617,
+   "cache_read_tokens": 1834939,
+   "output_tokens": 22704,
+   "hit_rate": 0.9614,
+   "cold_turns": [],
+   "looks_before_first_edit": 29,
+   "tool_counts": {
+    "Read": 22,
+    "Edit": 19,
+    "Bash": 10,
+    "Grep": 3,
+    "Glob": 2
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 3,
+     "cache_read": 0,
+     "cache_write": 17899,
+     "output": 197,
+     "tools": [
+      "Grep"
+     ],
+     "cost": 0.001156406625,
+     "host": "OpenAI",
+     "prompt": 17902
+    },
+    {
+     "number": 2,
+     "input": 3,
+     "cache_read": 16093,
+     "cache_write": 2100,
+     "output": 189,
+     "tools": [
+      "Read",
+      "Glob",
+      "Bash"
+     ],
+     "cost": 0.00025652385,
+     "host": "OpenAI",
+     "prompt": 18196
+    },
+    {
+     "number": 3,
+     "input": 3,
+     "cache_read": 18193,
+     "cache_write": 3621,
+     "output": 328,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000395433225,
+     "host": "OpenAI",
+     "prompt": 21817
+    },
+    {
+     "number": 4,
+     "input": 3,
+     "cache_read": 21814,
+     "cache_write": 10399,
+     "output": 331,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Grep",
+      "Bash"
+     ],
+     "cost": 0.000833488425,
+     "host": "OpenAI",
+     "prompt": 32216
+    },
+    {
+     "number": 5,
+     "input": 3,
+     "cache_read": 32213,
+     "cache_write": 5809,
+     "output": 358,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000607639725,
+     "host": "OpenAI",
+     "prompt": 38025
+    },
+    {
+     "number": 6,
+     "input": 3,
+     "cache_read": 38022,
+     "cache_write": 4507,
+     "output": 494,
+     "tools": [
+      "Grep",
+      "Glob",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000589493025,
+     "host": "OpenAI",
+     "prompt": 42532
+    },
+    {
+     "number": 7,
+     "input": 3,
+     "cache_read": 42529,
+     "cache_write": 3574,
+     "output": 5999,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0019165608,
+     "host": "OpenAI",
+     "prompt": 46106
+    },
+    {
+     "number": 8,
+     "input": 3,
+     "cache_read": 46103,
+     "cache_write": 6059,
+     "output": 150,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000640383975,
+     "host": "OpenAI",
+     "prompt": 52165
+    },
+    {
+     "number": 9,
+     "input": 3,
+     "cache_read": 52162,
+     "cache_write": 210,
+     "output": 176,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00031490415,
+     "host": "OpenAI",
+     "prompt": 52375
+    },
+    {
+     "number": 10,
+     "input": 3,
+     "cache_read": 52372,
+     "cache_write": 231,
+     "output": 135,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000307095525,
+     "host": "OpenAI",
+     "prompt": 52606
+    },
+    {
+     "number": 11,
+     "input": 3,
+     "cache_read": 52603,
+     "cache_write": 190,
+     "output": 309,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0003487671,
+     "host": "OpenAI",
+     "prompt": 52796
+    },
+    {
+     "number": 12,
+     "input": 3,
+     "cache_read": 52793,
+     "cache_write": 364,
+     "output": 135,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00031740885,
+     "host": "OpenAI",
+     "prompt": 53160
+    },
+    {
+     "number": 13,
+     "input": 3,
+     "cache_read": 53157,
+     "cache_write": 190,
+     "output": 334,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0003576969,
+     "host": "OpenAI",
+     "prompt": 53350
+    },
+    {
+     "number": 14,
+     "input": 3,
+     "cache_read": 53347,
+     "cache_write": 389,
+     "output": 2054,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000796650525,
+     "host": "OpenAI",
+     "prompt": 53739
+    },
+    {
+     "number": 15,
+     "input": 3,
+     "cache_read": 53736,
+     "cache_write": 2109,
+     "output": 2884,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.001110426075,
+     "host": "OpenAI",
+     "prompt": 55848
+    },
+    {
+     "number": 16,
+     "input": 3,
+     "cache_read": 55845,
+     "cache_write": 2939,
+     "output": 1213,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000758649375,
+     "host": "OpenAI",
+     "prompt": 58787
+    },
+    {
+     "number": 17,
+     "input": 3,
+     "cache_read": 58784,
+     "cache_write": 1268,
+     "output": 81,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0003896343,
+     "host": "OpenAI",
+     "prompt": 60055
+    },
+    {
+     "number": 18,
+     "input": 3,
+     "cache_read": 60052,
+     "cache_write": 1112,
+     "output": 1165,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0006545484,
+     "host": "OpenAI",
+     "prompt": 61167
+    },
+    {
+     "number": 19,
+     "input": 3,
+     "cache_read": 61164,
+     "cache_write": 1180,
+     "output": 2572,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0010124928,
+     "host": "OpenAI",
+     "prompt": 62347
+    },
+    {
+     "number": 20,
+     "input": 3,
+     "cache_read": 62344,
+     "cache_write": 2627,
+     "output": 113,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000499264425,
+     "host": "OpenAI",
+     "prompt": 64974
+    },
+    {
+     "number": 21,
+     "input": 3,
+     "cache_read": 64971,
+     "cache_write": 168,
+     "output": 124,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00036283995,
+     "host": "OpenAI",
+     "prompt": 65142
+    },
+    {
+     "number": 22,
+     "input": 3,
+     "cache_read": 65139,
+     "cache_write": 179,
+     "output": 520,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000462362175,
+     "host": "OpenAI",
+     "prompt": 65321
+    },
+    {
+     "number": 23,
+     "input": 3,
+     "cache_read": 65318,
+     "cache_write": 575,
+     "output": 59,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000373653225,
+     "host": "OpenAI",
+     "prompt": 65896
+    },
+    {
+     "number": 24,
+     "input": 3,
+     "cache_read": 65893,
+     "cache_write": 697,
+     "output": 807,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000569178225,
+     "host": "OpenAI",
+     "prompt": 66593
+    },
+    {
+     "number": 25,
+     "input": 3,
+     "cache_read": 66590,
+     "cache_write": 862,
+     "output": 59,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00039770775,
+     "host": "OpenAI",
+     "prompt": 67455
+    },
+    {
+     "number": 26,
+     "input": 3,
+     "cache_read": 67452,
+     "cache_write": 84,
+     "output": 82,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0003595284,
+     "host": "OpenAI",
+     "prompt": 67539
+    },
+    {
+     "number": 27,
+     "input": 3,
+     "cache_read": 67536,
+     "cache_write": 352,
+     "output": 707,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0005312142,
+     "host": "OpenAI",
+     "prompt": 67891
+    },
+    {
+     "number": 28,
+     "input": 3,
+     "cache_read": 67888,
+     "cache_write": 762,
+     "output": 121,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00041329035,
+     "host": "OpenAI",
+     "prompt": 68653
+    },
+    {
+     "number": 29,
+     "input": 3,
+     "cache_read": 68650,
+     "cache_write": 176,
+     "output": 175,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0003941685,
+     "host": "OpenAI",
+     "prompt": 68829
+    },
+    {
+     "number": 30,
+     "input": 3,
+     "cache_read": 68826,
+     "cache_write": 230,
+     "output": 77,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00037412595,
+     "host": "OpenAI",
+     "prompt": 69059
+    },
+    {
+     "number": 31,
+     "input": 3,
+     "cache_read": 69056,
+     "cache_write": 2138,
+     "output": 260,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00053861445,
+     "host": "OpenAI",
+     "prompt": 71197
+    },
+    {
+     "number": 32,
+     "input": 3,
+     "cache_read": 71194,
+     "cache_write": 315,
+     "output": 57,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000386156925,
+     "host": "OpenAI",
+     "prompt": 71512
+    },
+    {
+     "number": 33,
+     "input": 3,
+     "cache_read": 71509,
+     "cache_write": 82,
+     "output": 96,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0003829518,
+     "host": "OpenAI",
+     "prompt": 71594
+    },
+    {
+     "number": 34,
+     "input": 3,
+     "cache_read": 71591,
+     "cache_write": 179,
+     "output": 343,
+     "tools": [],
+     "cost": 0.000450492075,
+     "host": "OpenAI",
+     "prompt": 71773
+    }
+   ],
+   "baseline_commit_tests_passed": 0,
+   "grade": {
+    "commit_tests_passed": 9,
+    "commit_tests_total": 9,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/approval.py",
+     "src/aisdk/core/runner.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/approval.py",
+     "src/aisdk/core/runner.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 636,
+    "suite_failed": 0
+   },
+   "solved": true,
+   "final_text": "Implemented durable runner support with versioned checkpoints, per-tool start/result journaling, and resume logic that skips completed calls. Approval requests now pause durable runs; without a store, they return a refusal the model can read.\n\nFull suite passes: `636 passed` with `python3 -m pytest -q -p no:cacheprovider`.",
+   "arm": null,
+   "hosts": {
+    "OpenAI": 34
+   },
+   "host_changes": [],
+   "first_turn_cache_read": 0,
+   "proxy_calls": [],
+   "system_hash": null,
+   "system_change": null,
+   "model": "openai/gpt-6-luna",
+   "effort": "low",
+   "hints": false,
+   "gateway_errors": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]"
+   ]
+  },
+  {
+   "label": "e9c3961:high",
+   "commit": "e9c3961",
+   "subject": "Slice 5 step 2: the loop keeps the extra data of a model answer in the assistant message",
+   "source_lines": 2,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 67.0,
+   "turns": 7,
+   "cost_usd": 0.01670881,
+   "calls_cost_usd": 0.002542246,
+   "claude_code_cost_usd": 0.181379,
+   "prompt_tokens": 146460,
+   "cache_read_tokens": 120275,
+   "output_tokens": 1321,
+   "hit_rate": 0.8212,
+   "cold_turns": [],
+   "looks_before_first_edit": 10,
+   "tool_counts": {
+    "Read": 4,
+    "Grep": 3,
+    "Bash": 2,
+    "Glob": 2,
+    "Edit": 1
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 3,
+     "cache_read": 0,
+     "cache_write": 17902,
+     "output": 229,
+     "tools": [
+      "Grep"
+     ],
+     "cost": 0.00116451225,
+     "host": "OpenAI",
+     "prompt": 17905
+    },
+    {
+     "number": 2,
+     "input": 3,
+     "cache_read": 16094,
+     "cache_write": 2094,
+     "output": 105,
+     "tools": [
+      "Grep"
+     ],
+     "cost": 0.00023536755,
+     "host": "OpenAI",
+     "prompt": 18191
+    },
+    {
+     "number": 3,
+     "input": 3,
+     "cache_read": 18188,
+     "cache_write": 202,
+     "output": 315,
+     "tools": [
+      "Glob",
+      "Glob",
+      "Grep",
+      "Bash"
+     ],
+     "cost": 0.00018064035,
+     "host": "OpenAI",
+     "prompt": 18393
+    },
+    {
+     "number": 4,
+     "input": 3,
+     "cache_read": 18390,
+     "cache_write": 1191,
+     "output": 196,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000213382125,
+     "host": "OpenAI",
+     "prompt": 19584
+    },
+    {
+     "number": 5,
+     "input": 3,
+     "cache_read": 19581,
+     "cache_write": 4269,
+     "output": 260,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000425568825,
+     "host": "OpenAI",
+     "prompt": 23853
+    },
+    {
+     "number": 6,
+     "input": 3,
+     "cache_read": 23850,
+     "cache_write": 322,
+     "output": 94,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00016139475,
+     "host": "OpenAI",
+     "prompt": 24175
+    },
+    {
+     "number": 7,
+     "input": 3,
+     "cache_read": 24172,
+     "cache_write": 184,
+     "output": 122,
+     "tools": [],
+     "cost": 0.0001613799,
+     "host": "OpenAI",
+     "prompt": 24359
+    }
+   ],
+   "baseline_commit_tests_passed": 1,
+   "grade": {
+    "commit_tests_passed": 6,
+    "commit_tests_total": 6,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/loop.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/loop.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 703,
+    "suite_failed": 0
+   },
+   "solved": true,
+   "final_text": "Updated `aisdk/core/loop.py` to copy each model response’s `extra` data into the assistant message, using a new dictionary. The full test suite passes: **703 passed**.",
+   "arm": null,
+   "hosts": {
+    "OpenAI": 7
+   },
+   "host_changes": [],
+   "first_turn_cache_read": 0,
+   "proxy_calls": [],
+   "system_hash": null,
+   "system_change": null,
+   "model": "openai/gpt-6-luna",
+   "effort": "high",
+   "hints": false,
+   "gateway_errors": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]"
+   ]
+  },
+  {
+   "label": "5a72aeb:high",
+   "commit": "5a72aeb",
+   "subject": "Slice 8 step 3: ServedByChanged when the host that answers changes",
+   "source_lines": 28,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 215.4,
+   "turns": 18,
+   "cost_usd": 0.060602252,
+   "calls_cost_usd": 0.007362843,
+   "claude_code_cost_usd": 0.4700916,
+   "prompt_tokens": 669752,
+   "cache_read_tokens": 624428,
+   "output_tokens": 5932,
+   "hit_rate": 0.9323,
+   "cold_turns": [],
+   "looks_before_first_edit": 14,
+   "tool_counts": {
+    "Read": 10,
+    "Edit": 8,
+    "Bash": 6,
+    "Grep": 3,
+    "Glob": 2
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 3,
+     "cache_read": 0,
+     "cache_write": 17905,
+     "output": 267,
+     "tools": [
+      "Glob",
+      "Glob",
+      "Bash"
+     ],
+     "cost": 0.001174102875,
+     "host": "OpenAI",
+     "prompt": 17908
+    },
+    {
+     "number": 2,
+     "input": 3,
+     "cache_read": 16095,
+     "cache_write": 3206,
+     "output": 204,
+     "tools": [
+      "Read",
+      "Grep",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.00032868,
+     "host": "OpenAI",
+     "prompt": 19304
+    },
+    {
+     "number": 3,
+     "input": 3,
+     "cache_read": 19301,
+     "cache_write": 8916,
+     "output": 219,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.00070156845,
+     "host": "OpenAI",
+     "prompt": 28220
+    },
+    {
+     "number": 4,
+     "input": 3,
+     "cache_read": 28217,
+     "cache_write": 6124,
+     "output": 209,
+     "tools": [
+      "Read",
+      "Grep",
+      "Grep"
+     ],
+     "cost": 0.00057047265,
+     "host": "OpenAI",
+     "prompt": 34344
+    },
+    {
+     "number": 5,
+     "input": 3,
+     "cache_read": 34341,
+     "cache_write": 2718,
+     "output": 1014,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0005892777,
+     "host": "OpenAI",
+     "prompt": 37062
+    },
+    {
+     "number": 6,
+     "input": 3,
+     "cache_read": 37059,
+     "cache_write": 1078,
+     "output": 170,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0002923668,
+     "host": "OpenAI",
+     "prompt": 38140
+    },
+    {
+     "number": 7,
+     "input": 3,
+     "cache_read": 38137,
+     "cache_write": 229,
+     "output": 522,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000332291025,
+     "host": "OpenAI",
+     "prompt": 38369
+    },
+    {
+     "number": 8,
+     "input": 3,
+     "cache_read": 38366,
+     "cache_write": 581,
+     "output": 204,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000276499575,
+     "host": "OpenAI",
+     "prompt": 38950
+    },
+    {
+     "number": 9,
+     "input": 3,
+     "cache_read": 38947,
+     "cache_write": 263,
+     "output": 243,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000269351775,
+     "host": "OpenAI",
+     "prompt": 39213
+    },
+    {
+     "number": 10,
+     "input": 3,
+     "cache_read": 39210,
+     "cache_write": 302,
+     "output": 172,
+     "tools": [
+      "Read",
+      "Read",
+      "Bash"
+     ],
+     "cost": 0.00025549425,
+     "host": "OpenAI",
+     "prompt": 39515
+    },
+    {
+     "number": 11,
+     "input": 3,
+     "cache_read": 39512,
+     "cache_write": 1936,
+     "output": 235,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0003736854,
+     "host": "OpenAI",
+     "prompt": 41451
+    },
+    {
+     "number": 12,
+     "input": 3,
+     "cache_read": 41448,
+     "cache_write": 296,
+     "output": 80,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0002434311,
+     "host": "OpenAI",
+     "prompt": 41747
+    },
+    {
+     "number": 13,
+     "input": 3,
+     "cache_read": 41744,
+     "cache_write": 141,
+     "output": 122,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000245700675,
+     "host": "OpenAI",
+     "prompt": 41888
+    },
+    {
+     "number": 14,
+     "input": 3,
+     "cache_read": 41885,
+     "cache_write": 183,
+     "output": 59,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000233404875,
+     "host": "OpenAI",
+     "prompt": 42071
+    },
+    {
+     "number": 15,
+     "input": 3,
+     "cache_read": 42068,
+     "cache_write": 84,
+     "output": 56,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0002274426,
+     "host": "OpenAI",
+     "prompt": 42155
+    },
+    {
+     "number": 16,
+     "input": 3,
+     "cache_read": 42152,
+     "cache_write": 714,
+     "output": 189,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00029975715,
+     "host": "OpenAI",
+     "prompt": 42869
+    },
+    {
+     "number": 17,
+     "input": 3,
+     "cache_read": 42866,
+     "cache_write": 214,
+     "output": 365,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00031591395,
+     "host": "OpenAI",
+     "prompt": 43083
+    },
+    {
+     "number": 18,
+     "input": 3,
+     "cache_read": 43080,
+     "cache_write": 380,
+     "output": 1602,
+     "tools": [],
+     "cost": 0.000633402,
+     "host": "OpenAI",
+     "prompt": 43463
+    }
+   ],
+   "baseline_commit_tests_passed": 0,
+   "grade": {
+    "commit_tests_passed": 8,
+    "commit_tests_total": 8,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/contract/__init__.py",
+     "src/aisdk/contract/events.py",
+     "src/aisdk/core/runner.py"
+    ],
+    "expected_src": [
+     "src/aisdk/contract/__init__.py",
+     "src/aisdk/contract/events.py",
+     "src/aisdk/core/runner.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 1093,
+    "suite_failed": 1
+   },
+   "solved": true,
+   "final_text": "Implemented `ServedByChanged`, exported it through `aisdk.contract`, and added runner tracking that announces host changes after the corresponding `ModelResponded` event. It also carries the last known host across saved sessions.\n\nThe focused tests pass: **8 passed**. The full suite reported **1093 passed, 36 skipped, 1 failed**; the failure is an unrelated Git-config error (`missing config key GIT_CONFIG_KEY_0`). A rerun with that environment override removed requires approval, so the full suite is not yet confirmed passing.",
+   "arm": null,
+   "hosts": {
+    "OpenAI": 18
+   },
+   "host_changes": [],
+   "first_turn_cache_read": 0,
+   "proxy_calls": [],
+   "system_hash": null,
+   "system_change": null,
+   "model": "openai/gpt-6-luna",
+   "effort": "high",
+   "hints": false,
+   "gateway_errors": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]"
+   ]
+  },
+  {
+   "label": "5871a97:high",
+   "commit": "5871a97",
+   "subject": "Slice 8 step 2: the OpenAI-style adapter writes cache marks and the cache key",
+   "source_lines": 40,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 303.1,
+   "turns": 18,
+   "cost_usd": 0.058731256,
+   "calls_cost_usd": 0.009905344,
+   "claude_code_cost_usd": 0.6464213999999999,
+   "prompt_tokens": 828533,
+   "cache_read_tokens": 770052,
+   "output_tokens": 10003,
+   "hit_rate": 0.9294,
+   "cold_turns": [],
+   "looks_before_first_edit": 20,
+   "tool_counts": {
+    "Read": 13,
+    "Bash": 8,
+    "Edit": 5,
+    "Glob": 3,
+    "Grep": 3
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 3,
+     "cache_read": 0,
+     "cache_write": 17907,
+     "output": 137,
+     "tools": [
+      "Glob",
+      "Glob",
+      "Bash"
+     ],
+     "cost": 0.001142051625,
+     "host": "OpenAI",
+     "prompt": 17910
+    },
+    {
+     "number": 2,
+     "input": 3,
+     "cache_read": 16098,
+     "cache_write": 2623,
+     "output": 207,
+     "tools": [
+      "Read",
+      "Read",
+      "Grep",
+      "Glob"
+     ],
+     "cost": 0.000293364225,
+     "host": "OpenAI",
+     "prompt": 18724
+    },
+    {
+     "number": 3,
+     "input": 3,
+     "cache_read": 18721,
+     "cache_write": 7096,
+     "output": 245,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.00059251995,
+     "host": "OpenAI",
+     "prompt": 25820
+    },
+    {
+     "number": 4,
+     "input": 3,
+     "cache_read": 25817,
+     "cache_write": 9769,
+     "output": 246,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Grep"
+     ],
+     "cost": 0.000793284525,
+     "host": "OpenAI",
+     "prompt": 35589
+    },
+    {
+     "number": 5,
+     "input": 3,
+     "cache_read": 35586,
+     "cache_write": 6095,
+     "output": 240,
+     "tools": [
+      "Read",
+      "Read",
+      "Grep",
+      "Read"
+     ],
+     "cost": 0.000612827325,
+     "host": "OpenAI",
+     "prompt": 41684
+    },
+    {
+     "number": 6,
+     "input": 3,
+     "cache_read": 41681,
+     "cache_write": 5851,
+     "output": 2470,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.001179825075,
+     "host": "OpenAI",
+     "prompt": 47535
+    },
+    {
+     "number": 7,
+     "input": 3,
+     "cache_read": 47532,
+     "cache_write": 2536,
+     "output": 122,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0004225419,
+     "host": "OpenAI",
+     "prompt": 50071
+    },
+    {
+     "number": 8,
+     "input": 3,
+     "cache_read": 50068,
+     "cache_write": 188,
+     "output": 1474,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0006244326,
+     "host": "OpenAI",
+     "prompt": 50259
+    },
+    {
+     "number": 9,
+     "input": 3,
+     "cache_read": 50256,
+     "cache_write": 1535,
+     "output": 653,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000505511325,
+     "host": "OpenAI",
+     "prompt": 51794
+    },
+    {
+     "number": 10,
+     "input": 3,
+     "cache_read": 51791,
+     "cache_write": 714,
+     "output": 236,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0003591027,
+     "host": "OpenAI",
+     "prompt": 52508
+    },
+    {
+     "number": 11,
+     "input": 3,
+     "cache_read": 52505,
+     "cache_write": 297,
+     "output": 100,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000303175125,
+     "host": "OpenAI",
+     "prompt": 52805
+    },
+    {
+     "number": 12,
+     "input": 3,
+     "cache_read": 52802,
+     "cache_write": 758,
+     "output": 297,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00038192715,
+     "host": "OpenAI",
+     "prompt": 53563
+    },
+    {
+     "number": 13,
+     "input": 3,
+     "cache_read": 53560,
+     "cache_write": 312,
+     "output": 381,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000378873,
+     "host": "OpenAI",
+     "prompt": 53875
+    },
+    {
+     "number": 14,
+     "input": 3,
+     "cache_read": 53872,
+     "cache_write": 396,
+     "output": 414,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0003937824,
+     "host": "OpenAI",
+     "prompt": 54271
+    },
+    {
+     "number": 15,
+     "input": 3,
+     "cache_read": 54268,
+     "cache_write": 441,
+     "output": 451,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000407684475,
+     "host": "OpenAI",
+     "prompt": 54712
+    },
+    {
+     "number": 16,
+     "input": 3,
+     "cache_read": 54709,
+     "cache_write": 492,
+     "output": 369,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00039272805,
+     "host": "OpenAI",
+     "prompt": 55204
+    },
+    {
+     "number": 17,
+     "input": 3,
+     "cache_read": 55201,
+     "cache_write": 384,
+     "output": 881,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00051520095,
+     "host": "OpenAI",
+     "prompt": 55588
+    },
+    {
+     "number": 18,
+     "input": 3,
+     "cache_read": 55585,
+     "cache_write": 1033,
+     "output": 1080,
+     "tools": [],
+     "cost": 0.000606511125,
+     "host": "OpenAI",
+     "prompt": 56621
+    }
+   ],
+   "baseline_commit_tests_passed": 4,
+   "grade": {
+    "commit_tests_passed": 13,
+    "commit_tests_total": 13,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/adapters/openai_compat.py"
+    ],
+    "expected_src": [
+     "src/aisdk/adapters/openai_compat.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 1085,
+    "suite_failed": 1
+   },
+   "solved": true,
+   "final_text": "Implemented cache mark serialization for marked system/user/assistant text and tool results, including the `1h` TTL. Added `prompt_cache_key` support, defaulting on for OpenAI and OpenRouter, with an option to override it.\n\nThe adapter tests pass (51 passed). The full suite reports 1085 passed and 36 skipped, but one unrelated Git-environment test fails because `git log` reports `missing config key GIT_CONFIG_KEY_0`; excluding that check, the suite passes (1085 passed, 36 skipped).",
+   "arm": null,
+   "hosts": {
+    "OpenAI": 18
+   },
+   "host_changes": [],
+   "first_turn_cache_read": 0,
+   "proxy_calls": [],
+   "system_hash": null,
+   "system_change": null,
+   "model": "openai/gpt-6-luna",
+   "effort": "high",
+   "hints": false,
+   "gateway_errors": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]"
+   ]
+  },
+  {
+   "label": "8ef5a5c:high",
+   "commit": "8ef5a5c",
+   "subject": "Slice 5 step 4: openrouter and openai presets in the registry, provider options from the configuration",
+   "source_lines": 58,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 235.9,
+   "turns": 15,
+   "cost_usd": 0.029603724,
+   "calls_cost_usd": 0.008204115,
+   "claude_code_cost_usd": 0.5429494,
+   "prompt_tokens": 655716,
+   "cache_read_tokens": 600047,
+   "output_tokens": 7232,
+   "hit_rate": 0.9151,
+   "cold_turns": [],
+   "looks_before_first_edit": 17,
+   "tool_counts": {
+    "Read": 10,
+    "Edit": 7,
+    "Bash": 4,
+    "Glob": 3,
+    "Grep": 2
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 3,
+     "cache_read": 0,
+     "cache_write": 17915,
+     "output": 154,
+     "tools": [
+      "Glob",
+      "Glob",
+      "Glob"
+     ],
+     "cost": 0.001146754125,
+     "host": "OpenAI",
+     "prompt": 17918
+    },
+    {
+     "number": 2,
+     "input": 3,
+     "cache_read": 16106,
+     "cache_write": 2612,
+     "output": 235,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.0002996532,
+     "host": "OpenAI",
+     "prompt": 18721
+    },
+    {
+     "number": 3,
+     "input": 3,
+     "cache_read": 18718,
+     "cache_write": 11981,
+     "output": 239,
+     "tools": [
+      "Read",
+      "Read",
+      "Grep",
+      "Bash"
+     ],
+     "cost": 0.000893279475,
+     "host": "OpenAI",
+     "prompt": 30702
+    },
+    {
+     "number": 4,
+     "input": 3,
+     "cache_read": 30699,
+     "cache_write": 3719,
+     "output": 100,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000406971675,
+     "host": "OpenAI",
+     "prompt": 34421
+    },
+    {
+     "number": 5,
+     "input": 3,
+     "cache_read": 34418,
+     "cache_write": 2484,
+     "output": 1228,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Grep"
+     ],
+     "cost": 0.0006281451,
+     "host": "OpenAI",
+     "prompt": 36905
+    },
+    {
+     "number": 6,
+     "input": 3,
+     "cache_read": 36902,
+     "cache_write": 10695,
+     "output": 1861,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.001305164025,
+     "host": "OpenAI",
+     "prompt": 47600
+    },
+    {
+     "number": 7,
+     "input": 3,
+     "cache_read": 47597,
+     "cache_write": 1923,
+     "output": 904,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000578479275,
+     "host": "OpenAI",
+     "prompt": 49523
+    },
+    {
+     "number": 8,
+     "input": 3,
+     "cache_read": 49520,
+     "cache_write": 966,
+     "output": 857,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00051715125,
+     "host": "OpenAI",
+     "prompt": 50489
+    },
+    {
+     "number": 9,
+     "input": 3,
+     "cache_read": 50486,
+     "cache_write": 919,
+     "output": 293,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000379434825,
+     "host": "OpenAI",
+     "prompt": 51408
+    },
+    {
+     "number": 10,
+     "input": 3,
+     "cache_read": 51405,
+     "cache_write": 355,
+     "output": 306,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000352303875,
+     "host": "OpenAI",
+     "prompt": 51763
+    },
+    {
+     "number": 11,
+     "input": 3,
+     "cache_read": 51760,
+     "cache_write": 363,
+     "output": 81,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000298868625,
+     "host": "OpenAI",
+     "prompt": 52126
+    },
+    {
+     "number": 12,
+     "input": 3,
+     "cache_read": 52123,
+     "cache_write": 1048,
+     "output": 245,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00038363985,
+     "host": "OpenAI",
+     "prompt": 53174
+    },
+    {
+     "number": 13,
+     "input": 3,
+     "cache_read": 53171,
+     "cache_write": 307,
+     "output": 129,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000314268075,
+     "host": "OpenAI",
+     "prompt": 53481
+    },
+    {
+     "number": 14,
+     "input": 3,
+     "cache_read": 53478,
+     "cache_write": 186,
+     "output": 55,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00028998585,
+     "host": "OpenAI",
+     "prompt": 53667
+    },
+    {
+     "number": 15,
+     "input": 3,
+     "cache_read": 53664,
+     "cache_write": 151,
+     "output": 545,
+     "tools": [],
+     "cost": 0.000410015925,
+     "host": "OpenAI",
+     "prompt": 53818
+    }
+   ],
+   "baseline_commit_tests_passed": 5,
+   "grade": {
+    "commit_tests_passed": 17,
+    "commit_tests_total": 17,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/config_loader.py",
+     "src/aisdk/registry.py"
+    ],
+    "expected_src": [
+     "src/aisdk/config_loader.py",
+     "src/aisdk/registry.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 752,
+    "suite_failed": 0
+   },
+   "solved": true,
+   "final_text": "Implemented OpenAI and OpenRouter built-in registry presets, including provider-specific API key environment variables and adapter settings. Wired `provider_options` into agent construction, with checks for unused options, unsupported providers, misspelled options, and API keys in configuration.\n\nFull test suite passes: **752 passed**.",
+   "arm": null,
+   "hosts": {
+    "OpenAI": 15
+   },
+   "host_changes": [],
+   "first_turn_cache_read": 0,
+   "proxy_calls": [],
+   "system_hash": null,
+   "system_change": null,
+   "model": "openai/gpt-6-luna",
+   "effort": "high",
+   "hints": false,
+   "gateway_errors": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]"
+   ]
+  },
+  {
+   "label": "5d172f8:high",
+   "commit": "5d172f8",
+   "subject": "Slice 4 step 3: pure resume planning and the deferring approver",
+   "source_lines": 100,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 146.8,
+   "turns": 11,
+   "cost_usd": 0.031994349,
+   "calls_cost_usd": 0.004781752,
+   "claude_code_cost_usd": 0.33389060000000004,
+   "prompt_tokens": 298142,
+   "cache_read_tokens": 262568,
+   "output_tokens": 5177,
+   "hit_rate": 0.8807,
+   "cold_turns": [],
+   "looks_before_first_edit": 19,
+   "tool_counts": {
+    "Read": 12,
+    "Grep": 4,
+    "Bash": 2,
+    "Glob": 2,
+    "Write": 2
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 3,
+     "cache_read": 0,
+     "cache_write": 17903,
+     "output": 344,
+     "tools": [
+      "Grep"
+     ],
+     "cost": 0.001193036625,
+     "host": "OpenAI",
+     "prompt": 17906
+    },
+    {
+     "number": 2,
+     "input": 3,
+     "cache_read": 16093,
+     "cache_write": 2251,
+     "output": 181,
+     "tools": [
+      "Glob",
+      "Read",
+      "Bash"
+     ],
+     "cost": 0.000263886975,
+     "host": "OpenAI",
+     "prompt": 18347
+    },
+    {
+     "number": 3,
+     "input": 3,
+     "cache_read": 18344,
+     "cache_write": 2068,
+     "output": 237,
+     "tools": [
+      "Glob",
+      "Grep",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.0002775663,
+     "host": "OpenAI",
+     "prompt": 20415
+    },
+    {
+     "number": 4,
+     "input": 3,
+     "cache_read": 20412,
+     "cache_write": 2177,
+     "output": 294,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Grep"
+     ],
+     "cost": 0.000308654775,
+     "host": "OpenAI",
+     "prompt": 22592
+    },
+    {
+     "number": 5,
+     "input": 3,
+     "cache_read": 22589,
+     "cache_write": 4355,
+     "output": 212,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000433899675,
+     "host": "OpenAI",
+     "prompt": 26947
+    },
+    {
+     "number": 6,
+     "input": 3,
+     "cache_read": 26944,
+     "cache_write": 3082,
+     "output": 565,
+     "tools": [
+      "Grep"
+     ],
+     "cost": 0.00046405755,
+     "host": "OpenAI",
+     "prompt": 30029
+    },
+    {
+     "number": 7,
+     "input": 3,
+     "cache_read": 30026,
+     "cache_write": 619,
+     "output": 51,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.000199700325,
+     "host": "OpenAI",
+     "prompt": 30648
+    },
+    {
+     "number": 8,
+     "input": 3,
+     "cache_read": 30645,
+     "cache_write": 357,
+     "output": 1895,
+     "tools": [
+      "Write"
+     ],
+     "cost": 0.000642943125,
+     "host": "OpenAI",
+     "prompt": 31005
+    },
+    {
+     "number": 9,
+     "input": 3,
+     "cache_read": 31002,
+     "cache_write": 1952,
+     "output": 548,
+     "tools": [
+      "Write"
+     ],
+     "cost": 0.0004100184,
+     "host": "OpenAI",
+     "prompt": 32957
+    },
+    {
+     "number": 10,
+     "input": 3,
+     "cache_read": 32954,
+     "cache_write": 605,
+     "output": 89,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000222732675,
+     "host": "OpenAI",
+     "prompt": 33562
+    },
+    {
+     "number": 11,
+     "input": 3,
+     "cache_read": 33559,
+     "cache_write": 172,
+     "output": 761,
+     "tools": [],
+     "cost": 0.00036525555,
+     "host": "OpenAI",
+     "prompt": 33734
+    }
+   ],
+   "baseline_commit_tests_passed": 0,
+   "grade": {
+    "commit_tests_passed": 15,
+    "commit_tests_total": 15,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/pause.py",
+     "src/aisdk/core/resume.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/pause.py",
+     "src/aisdk/core/resume.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 627,
+    "suite_failed": 0
+   },
+   "solved": true,
+   "final_text": "Implemented `plan_resume` for deciding whether to continue with the model, finish, or resume pending tool calls, including safe handling of unfinished calls. Added `DeferringApprover` and `PauseRequested` for pausing when a saved approval decision is missing.\n\nThe full test suite passes: **627 passed**.",
+   "arm": null,
+   "hosts": {
+    "OpenAI": 11
+   },
+   "host_changes": [],
+   "first_turn_cache_read": 0,
+   "proxy_calls": [],
+   "system_hash": null,
+   "system_change": null,
+   "model": "openai/gpt-6-luna",
+   "effort": "high",
+   "hints": false,
+   "gateway_errors": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]"
+   ]
+  },
+  {
+   "label": "7517b0d:high",
+   "commit": "7517b0d",
+   "subject": "Thêm retry, timeout và chuỗi model dự phòng",
+   "source_lines": 100,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 213.1,
+   "turns": 16,
+   "cost_usd": 0.024650735,
+   "calls_cost_usd": 0.007637296,
+   "claude_code_cost_usd": 0.5007586,
+   "prompt_tokens": 632385,
+   "cache_read_tokens": 581983,
+   "output_tokens": 6620,
+   "hit_rate": 0.9203,
+   "cold_turns": [],
+   "looks_before_first_edit": 26,
+   "tool_counts": {
+    "Read": 25,
+    "Bash": 3,
+    "Edit": 3,
+    "Grep": 2,
+    "Write": 2,
+    "Glob": 1
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 3,
+     "cache_read": 0,
+     "cache_write": 17902,
+     "output": 197,
+     "tools": [
+      "Grep"
+     ],
+     "cost": 0.00115659225,
+     "host": "OpenAI",
+     "prompt": 17905
+    },
+    {
+     "number": 2,
+     "input": 3,
+     "cache_read": 16093,
+     "cache_write": 2043,
+     "output": 153,
+     "tools": [
+      "Glob",
+      "Grep"
+     ],
+     "cost": 0.000244086975,
+     "host": "OpenAI",
+     "prompt": 18139
+    },
+    {
+     "number": 3,
+     "input": 3,
+     "cache_read": 18136,
+     "cache_write": 1883,
+     "output": 308,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000282662325,
+     "host": "OpenAI",
+     "prompt": 20022
+    },
+    {
+     "number": 4,
+     "input": 3,
+     "cache_read": 20019,
+     "cache_write": 8215,
+     "output": 431,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000714218175,
+     "host": "OpenAI",
+     "prompt": 28237
+    },
+    {
+     "number": 5,
+     "input": 3,
+     "cache_read": 28234,
+     "cache_write": 7747,
+     "output": 323,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000699194925,
+     "host": "OpenAI",
+     "prompt": 35984
+    },
+    {
+     "number": 6,
+     "input": 3,
+     "cache_read": 35981,
+     "cache_write": 5483,
+     "output": 3034,
+     "tools": [
+      "Write"
+     ],
+     "cost": 0.001268430075,
+     "host": "OpenAI",
+     "prompt": 41467
+    },
+    {
+     "number": 7,
+     "input": 3,
+     "cache_read": 41464,
+     "cache_write": 3090,
+     "output": 518,
+     "tools": [
+      "Write"
+     ],
+     "cost": 0.00052479405,
+     "host": "OpenAI",
+     "prompt": 44557
+    },
+    {
+     "number": 8,
+     "input": 3,
+     "cache_read": 44554,
+     "cache_write": 574,
+     "output": 253,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.00031882455,
+     "host": "OpenAI",
+     "prompt": 45131
+    },
+    {
+     "number": 9,
+     "input": 3,
+     "cache_read": 45128,
+     "cache_write": 743,
+     "output": 148,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000306135225,
+     "host": "OpenAI",
+     "prompt": 45874
+    },
+    {
+     "number": 10,
+     "input": 3,
+     "cache_read": 45871,
+     "cache_write": 211,
+     "output": 139,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000274668075,
+     "host": "OpenAI",
+     "prompt": 46085
+    },
+    {
+     "number": 11,
+     "input": 3,
+     "cache_read": 46082,
+     "cache_write": 1302,
+     "output": 147,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.00034519815,
+     "host": "OpenAI",
+     "prompt": 47387
+    },
+    {
+     "number": 12,
+     "input": 3,
+     "cache_read": 47384,
+     "cache_write": 644,
+     "output": 119,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0003039993,
+     "host": "OpenAI",
+     "prompt": 48031
+    },
+    {
+     "number": 13,
+     "input": 3,
+     "cache_read": 48028,
+     "cache_write": 182,
+     "output": 87,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00027068085,
+     "host": "OpenAI",
+     "prompt": 48213
+    },
+    {
+     "number": 14,
+     "input": 3,
+     "cache_read": 48210,
+     "cache_write": 145,
+     "output": 63,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000263352375,
+     "host": "OpenAI",
+     "prompt": 48358
+    },
+    {
+     "number": 15,
+     "input": 3,
+     "cache_read": 48355,
+     "cache_write": 89,
+     "output": 68,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000261842625,
+     "host": "OpenAI",
+     "prompt": 48447
+    },
+    {
+     "number": 16,
+     "input": 3,
+     "cache_read": 48444,
+     "cache_write": 101,
+     "output": 632,
+     "tools": [],
+     "cost": 0.000402615675,
+     "host": "OpenAI",
+     "prompt": 48548
+    }
+   ],
+   "baseline_commit_tests_passed": 0,
+   "grade": {
+    "commit_tests_passed": 20,
+    "commit_tests_total": 20,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/fallback.py",
+     "src/aisdk/core/retry.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/fallback.py",
+     "src/aisdk/core/retry.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 106,
+    "suite_failed": 0
+   },
+   "solved": true,
+   "final_text": "Implemented retry middleware with capped exponential backoff, jitter, provider `retry_after`, per-call timeouts, and retry events. Added fallback middleware that skips duplicate models, avoids fallback for invalid requests, and records handovers.\n\nThe full suite passes: **106 passed**.",
+   "arm": null,
+   "hosts": {
+    "OpenAI": 16
+   },
+   "host_changes": [],
+   "first_turn_cache_read": 0,
+   "proxy_calls": [],
+   "system_hash": null,
+   "system_change": null,
+   "model": "openai/gpt-6-luna",
+   "effort": "high",
+   "hints": false,
+   "gateway_errors": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]"
+   ]
+  },
+  {
+   "label": "45424ec:high",
+   "commit": "45424ec",
+   "subject": "Slice 3 step 3: context compaction middleware (none, clear_tool_results, window, summarize)",
+   "source_lines": 162,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 372.5,
+   "turns": 14,
+   "cost_usd": 0.034488887,
+   "calls_cost_usd": 0.009638539,
+   "claude_code_cost_usd": 0.6709624000000001,
+   "prompt_tokens": 597066,
+   "cache_read_tokens": 539547,
+   "output_tokens": 13775,
+   "hit_rate": 0.9037,
+   "cold_turns": [],
+   "looks_before_first_edit": 23,
+   "tool_counts": {
+    "Read": 16,
+    "Bash": 4,
+    "Grep": 4,
+    "Edit": 2,
+    "Glob": 2,
+    "Write": 1
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 3,
+     "cache_read": 0,
+     "cache_write": 17898,
+     "output": 208,
+     "tools": [
+      "Glob",
+      "Read",
+      "Bash"
+     ],
+     "cost": 0.00115906725,
+     "host": "OpenAI",
+     "prompt": 17901
+    },
+    {
+     "number": 2,
+     "input": 3,
+     "cache_read": 16092,
+     "cache_write": 5416,
+     "output": 234,
+     "tools": [
+      "Glob",
+      "Read",
+      "Read",
+      "Read",
+      "Bash"
+     ],
+     "cost": 0.0004728339,
+     "host": "OpenAI",
+     "prompt": 21511
+    },
+    {
+     "number": 3,
+     "input": 3,
+     "cache_read": 21508,
+     "cache_write": 3402,
+     "output": 236,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Grep"
+     ],
+     "cost": 0.00037552185,
+     "host": "OpenAI",
+     "prompt": 24913
+    },
+    {
+     "number": 4,
+     "input": 3,
+     "cache_read": 24910,
+     "cache_write": 4786,
+     "output": 195,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Grep"
+     ],
+     "cost": 0.00046784925,
+     "host": "OpenAI",
+     "prompt": 29699
+    },
+    {
+     "number": 5,
+     "input": 3,
+     "cache_read": 29696,
+     "cache_write": 6592,
+     "output": 250,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Grep"
+     ],
+     "cost": 0.0006168987,
+     "host": "OpenAI",
+     "prompt": 36291
+    },
+    {
+     "number": 6,
+     "input": 3,
+     "cache_read": 36288,
+     "cache_write": 4541,
+     "output": 5995,
+     "tools": [
+      "Grep"
+     ],
+     "cost": 0.001944510975,
+     "host": "OpenAI",
+     "prompt": 40832
+    },
+    {
+     "number": 7,
+     "input": 3,
+     "cache_read": 40829,
+     "cache_write": 7357,
+     "output": 896,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.000879226425,
+     "host": "OpenAI",
+     "prompt": 48189
+    },
+    {
+     "number": 8,
+     "input": 3,
+     "cache_read": 48186,
+     "cache_write": 1146,
+     "output": 3882,
+     "tools": [
+      "Write"
+     ],
+     "cost": 0.00127037295,
+     "host": "OpenAI",
+     "prompt": 49335
+    },
+    {
+     "number": 9,
+     "input": 3,
+     "cache_read": 49332,
+     "cache_write": 3934,
+     "output": 78,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00050706315,
+     "host": "OpenAI",
+     "prompt": 53269
+    },
+    {
+     "number": 10,
+     "input": 3,
+     "cache_read": 53266,
+     "cache_write": 483,
+     "output": 906,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000517935825,
+     "host": "OpenAI",
+     "prompt": 53752
+    },
+    {
+     "number": 11,
+     "input": 3,
+     "cache_read": 53749,
+     "cache_write": 965,
+     "output": 117,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.000354872925,
+     "host": "OpenAI",
+     "prompt": 54717
+    },
+    {
+     "number": 12,
+     "input": 3,
+     "cache_read": 54714,
+     "cache_write": 713,
+     "output": 80,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000334899675,
+     "host": "OpenAI",
+     "prompt": 55430
+    },
+    {
+     "number": 13,
+     "input": 3,
+     "cache_read": 55427,
+     "cache_write": 123,
+     "output": 52,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000294992775,
+     "host": "OpenAI",
+     "prompt": 55553
+    },
+    {
+     "number": 14,
+     "input": 3,
+     "cache_read": 55550,
+     "cache_write": 121,
+     "output": 646,
+     "tools": [],
+     "cost": 0.000442492875,
+     "host": "OpenAI",
+     "prompt": 55674
+    }
+   ],
+   "baseline_commit_tests_passed": 0,
+   "grade": {
+    "commit_tests_passed": 21,
+    "commit_tests_total": 21,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/context.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/context.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 482,
+    "suite_failed": 0
+   },
+   "solved": true,
+   "final_text": "Implemented `aisdk.core.context` with token estimation, safe chunked windowing, old tool-result clearing, and cached summarization with usage accounting and compaction events. The original messages remain unchanged.\n\nAll tests pass: **482 passed** with `python3 -m pytest -q -p no:cacheprovider`.",
+   "arm": null,
+   "hosts": {
+    "OpenAI": 14
+   },
+   "host_changes": [],
+   "first_turn_cache_read": 0,
+   "proxy_calls": [],
+   "system_hash": null,
+   "system_change": null,
+   "model": "openai/gpt-6-luna",
+   "effort": "high",
+   "hints": false,
+   "gateway_errors": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]"
+   ]
+  },
+  {
+   "label": "9ecc934:high",
+   "commit": "9ecc934",
+   "subject": "Slice 4 step 4: runner writes checkpoints, pauses for approval and resumes from a checkpoint",
+   "source_lines": 159,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 628.8,
+   "turns": 31,
+   "cost_usd": 0.043824947,
+   "calls_cost_usd": 0.020108524,
+   "claude_code_cost_usd": 1.2673516,
+   "prompt_tokens": 1867099,
+   "cache_read_tokens": 1787898,
+   "output_tokens": 25693,
+   "hit_rate": 0.9576,
+   "cold_turns": [],
+   "looks_before_first_edit": 26,
+   "tool_counts": {
+    "Read": 22,
+    "Edit": 20,
+    "Bash": 3,
+    "Glob": 3,
+    "Grep": 1
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 3,
+     "cache_read": 0,
+     "cache_write": 17899,
+     "output": 129,
+     "tools": [
+      "Glob",
+      "Glob",
+      "Glob"
+     ],
+     "cost": 0.001139576625,
+     "host": "OpenAI",
+     "prompt": 17902
+    },
+    {
+     "number": 2,
+     "input": 3,
+     "cache_read": 16092,
+     "cache_write": 2567,
+     "output": 213,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000291354525,
+     "host": "OpenAI",
+     "prompt": 18662
+    },
+    {
+     "number": 3,
+     "input": 3,
+     "cache_read": 18659,
+     "cache_write": 8167,
+     "output": 540,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000731493675,
+     "host": "OpenAI",
+     "prompt": 26829
+    },
+    {
+     "number": 4,
+     "input": 3,
+     "cache_read": 26826,
+     "cache_write": 7421,
+     "output": 276,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000660421575,
+     "host": "OpenAI",
+     "prompt": 34250
+    },
+    {
+     "number": 5,
+     "input": 3,
+     "cache_read": 34247,
+     "cache_write": 4496,
+     "output": 380,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.00054191115,
+     "host": "OpenAI",
+     "prompt": 38746
+    },
+    {
+     "number": 6,
+     "input": 3,
+     "cache_read": 38743,
+     "cache_write": 6453,
+     "output": 105,
+     "tools": [
+      "Grep"
+     ],
+     "cost": 0.000617193225,
+     "host": "OpenAI",
+     "prompt": 45199
+    },
+    {
+     "number": 7,
+     "input": 3,
+     "cache_read": 45196,
+     "cache_write": 4254,
+     "output": 4633,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.00163375245,
+     "host": "OpenAI",
+     "prompt": 49453
+    },
+    {
+     "number": 8,
+     "input": 3,
+     "cache_read": 49450,
+     "cache_write": 4945,
+     "output": 7131,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.002315820375,
+     "host": "OpenAI",
+     "prompt": 54398
+    },
+    {
+     "number": 9,
+     "input": 3,
+     "cache_read": 54395,
+     "cache_write": 7192,
+     "output": 140,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00074905875,
+     "host": "OpenAI",
+     "prompt": 61590
+    },
+    {
+     "number": 10,
+     "input": 3,
+     "cache_read": 61587,
+     "cache_write": 201,
+     "output": 136,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000351101025,
+     "host": "OpenAI",
+     "prompt": 61791
+    },
+    {
+     "number": 11,
+     "input": 3,
+     "cache_read": 61788,
+     "cache_write": 192,
+     "output": 713,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0004943466,
+     "host": "OpenAI",
+     "prompt": 61983
+    },
+    {
+     "number": 12,
+     "input": 3,
+     "cache_read": 61980,
+     "cache_write": 746,
+     "output": 158,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00039221325,
+     "host": "OpenAI",
+     "prompt": 62729
+    },
+    {
+     "number": 13,
+     "input": 3,
+     "cache_read": 62726,
+     "cache_write": 214,
+     "output": 1248,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00063276345,
+     "host": "OpenAI",
+     "prompt": 62943
+    },
+    {
+     "number": 14,
+     "input": 3,
+     "cache_read": 62940,
+     "cache_write": 1304,
+     "output": 148,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0004290165,
+     "host": "OpenAI",
+     "prompt": 64247
+    },
+    {
+     "number": 15,
+     "input": 3,
+     "cache_read": 64244,
+     "cache_write": 204,
+     "output": 211,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0003830013,
+     "host": "OpenAI",
+     "prompt": 64451
+    },
+    {
+     "number": 16,
+     "input": 3,
+     "cache_read": 64448,
+     "cache_write": 267,
+     "output": 353,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000423054225,
+     "host": "OpenAI",
+     "prompt": 64718
+    },
+    {
+     "number": 17,
+     "input": 3,
+     "cache_read": 64715,
+     "cache_write": 409,
+     "output": 415,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000448507125,
+     "host": "OpenAI",
+     "prompt": 65127
+    },
+    {
+     "number": 18,
+     "input": 3,
+     "cache_read": 65124,
+     "cache_write": 471,
+     "output": 91,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000374177925,
+     "host": "OpenAI",
+     "prompt": 65598
+    },
+    {
+     "number": 19,
+     "input": 3,
+     "cache_read": 65595,
+     "cache_write": 147,
+     "output": 195,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000382201875,
+     "host": "OpenAI",
+     "prompt": 65745
+    },
+    {
+     "number": 20,
+     "input": 3,
+     "cache_read": 65742,
+     "cache_write": 251,
+     "output": 121,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000371049525,
+     "host": "OpenAI",
+     "prompt": 65996
+    },
+    {
+     "number": 21,
+     "input": 3,
+     "cache_read": 65993,
+     "cache_write": 177,
+     "output": 4488,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.001448545725,
+     "host": "OpenAI",
+     "prompt": 66173
+    },
+    {
+     "number": 22,
+     "input": 3,
+     "cache_read": 66170,
+     "cache_write": 4544,
+     "output": 1087,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0008778825,
+     "host": "OpenAI",
+     "prompt": 70717
+    },
+    {
+     "number": 23,
+     "input": 3,
+     "cache_read": 70714,
+     "cache_write": 1368,
+     "output": 1128,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0007140078,
+     "host": "OpenAI",
+     "prompt": 72085
+    },
+    {
+     "number": 24,
+     "input": 3,
+     "cache_read": 72082,
+     "cache_write": 1184,
+     "output": 398,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0005287194,
+     "host": "OpenAI",
+     "prompt": 73269
+    },
+    {
+     "number": 25,
+     "input": 3,
+     "cache_read": 73266,
+     "cache_write": 454,
+     "output": 231,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00044807895,
+     "host": "OpenAI",
+     "prompt": 73723
+    },
+    {
+     "number": 26,
+     "input": 3,
+     "cache_read": 73720,
+     "cache_write": 287,
+     "output": 60,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000397670625,
+     "host": "OpenAI",
+     "prompt": 74010
+    },
+    {
+     "number": 27,
+     "input": 3,
+     "cache_read": 74007,
+     "cache_write": 2373,
+     "output": 406,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000613797525,
+     "host": "OpenAI",
+     "prompt": 76383
+    },
+    {
+     "number": 28,
+     "input": 3,
+     "cache_read": 76380,
+     "cache_write": 462,
+     "output": 176,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00045037575,
+     "host": "OpenAI",
+     "prompt": 76845
+    },
+    {
+     "number": 29,
+     "input": 3,
+     "cache_read": 76842,
+     "cache_write": 232,
+     "output": 54,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0004082364,
+     "host": "OpenAI",
+     "prompt": 77077
+    },
+    {
+     "number": 30,
+     "input": 3,
+     "cache_read": 77074,
+     "cache_write": 79,
+     "output": 65,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000402640425,
+     "host": "OpenAI",
+     "prompt": 77156
+    },
+    {
+     "number": 31,
+     "input": 3,
+     "cache_read": 77153,
+     "cache_write": 148,
+     "output": 264,
+     "tools": [],
+     "cost": 0.00045655335,
+     "host": "OpenAI",
+     "prompt": 77304
+    }
+   ],
+   "baseline_commit_tests_passed": 0,
+   "grade": {
+    "commit_tests_passed": 9,
+    "commit_tests_total": 9,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/approval.py",
+     "src/aisdk/core/loop.py",
+     "src/aisdk/core/runner.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/approval.py",
+     "src/aisdk/core/runner.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 0.6666666666666666,
+    "suite_passed": 636,
+    "suite_failed": 0
+   },
+   "solved": true,
+   "final_text": "Implemented durable checkpointing after model steps and tool results, including terminal checkpoints for completed, failed, and cancelled runs. Added approval pauses and checkpoint-based resume that reuses completed tool results and preserves decision outcomes.\n\nFull suite passes: `636 passed` with `python3 -m pytest -q -p no:cacheprovider`.",
+   "arm": null,
+   "hosts": {
+    "OpenAI": 31
+   },
+   "host_changes": [],
+   "first_turn_cache_read": 0,
+   "proxy_calls": [],
+   "system_hash": null,
+   "system_change": null,
+   "model": "openai/gpt-6-luna",
+   "effort": "high",
+   "hints": false,
+   "gateway_errors": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]"
+   ]
+  },
+  {
+   "label": "e9c3961:low+hints",
+   "commit": "e9c3961",
+   "subject": "Slice 5 step 2: the loop keeps the extra data of a model answer in the assistant message",
+   "source_lines": 2,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 49.6,
+   "turns": 6,
+   "cost_usd": 0.012816576,
+   "calls_cost_usd": 0.002440177,
+   "claude_code_cost_usd": 0.17568399999999998,
+   "prompt_tokens": 134606,
+   "cache_read_tokens": 107510,
+   "output_tokens": 936,
+   "hit_rate": 0.7987,
+   "cold_turns": [],
+   "looks_before_first_edit": 7,
+   "tool_counts": {
+    "Bash": 4,
+    "Grep": 2,
+    "Read": 2,
+    "Edit": 1
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 3,
+     "cache_read": 0,
+     "cache_write": 17917,
+     "output": 222,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.001163707875,
+     "host": "OpenAI",
+     "prompt": 17920
+    },
+    {
+     "number": 2,
+     "input": 3,
+     "cache_read": 16109,
+     "cache_write": 3177,
+     "output": 166,
+     "tools": [
+      "Read",
+      "Read",
+      "Bash"
+     ],
+     "cost": 0.000317549925,
+     "host": "OpenAI",
+     "prompt": 19289
+    },
+    {
+     "number": 3,
+     "input": 3,
+     "cache_read": 19286,
+     "cache_write": 2802,
+     "output": 215,
+     "tools": [
+      "Grep",
+      "Grep",
+      "Bash"
+     ],
+     "cost": 0.00032220045,
+     "host": "OpenAI",
+     "prompt": 22091
+    },
+    {
+     "number": 4,
+     "input": 3,
+     "cache_read": 22088,
+     "cache_write": 2818,
+     "output": 153,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00032171535,
+     "host": "OpenAI",
+     "prompt": 24909
+    },
+    {
+     "number": 5,
+     "input": 3,
+     "cache_read": 24906,
+     "cache_write": 215,
+     "output": 59,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000151338825,
+     "host": "OpenAI",
+     "prompt": 25124
+    },
+    {
+     "number": 6,
+     "input": 3,
+     "cache_read": 25121,
+     "cache_write": 149,
+     "output": 121,
+     "tools": [],
+     "cost": 0.000163664325,
+     "host": "OpenAI",
+     "prompt": 25273
+    }
+   ],
+   "baseline_commit_tests_passed": 1,
+   "grade": {
+    "commit_tests_passed": 6,
+    "commit_tests_total": 6,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/loop.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/loop.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 703,
+    "suite_failed": 0
+   },
+   "solved": true,
+   "final_text": "Updated `src/aisdk/core/loop.py` to copy each model response’s `extra` data into the assistant message. The message gets its own dictionary, and responses without extra data remain unchanged.\n\nAll tests pass: **703 passed**.",
+   "arm": null,
+   "hosts": {
+    "OpenAI": 6
+   },
+   "host_changes": [],
+   "first_turn_cache_read": 0,
+   "proxy_calls": [],
+   "system_hash": null,
+   "system_change": null,
+   "model": "openai/gpt-6-luna",
+   "effort": "low",
+   "hints": true,
+   "gateway_errors": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]"
+   ]
+  },
+  {
+   "label": "5a72aeb:low+hints",
+   "commit": "5a72aeb",
+   "subject": "Slice 8 step 3: ServedByChanged when the host that answers changes",
+   "source_lines": 28,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 158.1,
+   "turns": 12,
+   "cost_usd": 0.027668608,
+   "calls_cost_usd": 0.005796405,
+   "claude_code_cost_usd": 0.39534020000000014,
+   "prompt_tokens": 407989,
+   "cache_read_tokens": 365281,
+   "output_tokens": 5439,
+   "hit_rate": 0.8953,
+   "cold_turns": [],
+   "looks_before_first_edit": 16,
+   "tool_counts": {
+    "Read": 9,
+    "Edit": 8,
+    "Bash": 5,
+    "Glob": 3,
+    "Grep": 3
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 3,
+     "cache_read": 0,
+     "cache_write": 17937,
+     "output": 193,
+     "tools": [
+      "Glob",
+      "Glob",
+      "Glob",
+      "Bash"
+     ],
+     "cost": 0.001157767875,
+     "host": "OpenAI",
+     "prompt": 17940
+    },
+    {
+     "number": 2,
+     "input": 3,
+     "cache_read": 16128,
+     "cache_write": 2342,
+     "output": 191,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.00027216585,
+     "host": "OpenAI",
+     "prompt": 18473
+    },
+    {
+     "number": 3,
+     "input": 3,
+     "cache_read": 18470,
+     "cache_write": 9604,
+     "output": 285,
+     "tools": [
+      "Read",
+      "Read",
+      "Grep",
+      "Read"
+     ],
+     "cost": 0.00075636,
+     "host": "OpenAI",
+     "prompt": 28077
+    },
+    {
+     "number": 4,
+     "input": 3,
+     "cache_read": 28074,
+     "cache_write": 3195,
+     "output": 251,
+     "tools": [
+      "Read",
+      "Read",
+      "Grep",
+      "Grep"
+     ],
+     "cost": 0.000398927925,
+     "host": "OpenAI",
+     "prompt": 31272
+    },
+    {
+     "number": 5,
+     "input": 3,
+     "cache_read": 31269,
+     "cache_write": 4629,
+     "output": 1925,
+     "tools": [
+      "Edit",
+      "Edit",
+      "Edit",
+      "Edit",
+      "Edit",
+      "Edit"
+     ],
+     "cost": 0.000917786925,
+     "host": "OpenAI",
+     "prompt": 35901
+    },
+    {
+     "number": 6,
+     "input": 3,
+     "cache_read": 35898,
+     "cache_write": 2299,
+     "output": 295,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000393106725,
+     "host": "OpenAI",
+     "prompt": 38200
+    },
+    {
+     "number": 7,
+     "input": 3,
+     "cache_read": 38197,
+     "cache_write": 358,
+     "output": 229,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0002680524,
+     "host": "OpenAI",
+     "prompt": 38558
+    },
+    {
+     "number": 8,
+     "input": 3,
+     "cache_read": 38555,
+     "cache_write": 287,
+     "output": 101,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000233751375,
+     "host": "OpenAI",
+     "prompt": 38845
+    },
+    {
+     "number": 9,
+     "input": 3,
+     "cache_read": 38842,
+     "cache_write": 758,
+     "output": 255,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00030243015,
+     "host": "OpenAI",
+     "prompt": 39603
+    },
+    {
+     "number": 10,
+     "input": 3,
+     "cache_read": 39600,
+     "cache_write": 270,
+     "output": 493,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00033489225,
+     "host": "OpenAI",
+     "prompt": 39873
+    },
+    {
+     "number": 11,
+     "input": 3,
+     "cache_read": 39870,
+     "cache_write": 508,
+     "output": 470,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0003452625,
+     "host": "OpenAI",
+     "prompt": 40381
+    },
+    {
+     "number": 12,
+     "input": 3,
+     "cache_read": 40378,
+     "cache_write": 485,
+     "output": 751,
+     "tools": [],
+     "cost": 0.000415901475,
+     "host": "OpenAI",
+     "prompt": 40866
+    }
+   ],
+   "baseline_commit_tests_passed": 0,
+   "grade": {
+    "commit_tests_passed": 8,
+    "commit_tests_total": 8,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/contract/__init__.py",
+     "src/aisdk/contract/events.py",
+     "src/aisdk/core/runner.py"
+    ],
+    "expected_src": [
+     "src/aisdk/contract/__init__.py",
+     "src/aisdk/contract/events.py",
+     "src/aisdk/core/runner.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 1093,
+    "suite_failed": 1
+   },
+   "solved": true,
+   "final_text": "Implemented and exported `ServedByChanged`. The runner now announces host changes immediately after `ModelResponded`, using saved conversation metadata and ignoring first or missing host values.\n\nThe requested test command reported **1093 passed, 36 skipped, 1 failed**. The sole failure was `test_read_only_git_commands_work_on_this_repository`: Git reported a malformed `GIT_CONFIG_KEY_0` environment setting. The served-by tests passed; I did not change any tests.",
+   "arm": null,
+   "hosts": {
+    "OpenAI": 12
+   },
+   "host_changes": [],
+   "first_turn_cache_read": 0,
+   "proxy_calls": [],
+   "system_hash": null,
+   "system_change": null,
+   "model": "openai/gpt-6-luna",
+   "effort": "low",
+   "hints": true,
+   "gateway_errors": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]"
+   ]
+  },
+  {
+   "label": "5871a97:low+hints",
+   "commit": "5871a97",
+   "subject": "Slice 8 step 2: the OpenAI-style adapter writes cache marks and the cache key",
+   "source_lines": 40,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 278.9,
+   "turns": 16,
+   "cost_usd": 0.071831395,
+   "calls_cost_usd": 0.007618362,
+   "claude_code_cost_usd": 0.5104386000000001,
+   "prompt_tokens": 571005,
+   "cache_read_tokens": 525933,
+   "output_tokens": 8997,
+   "hit_rate": 0.9211,
+   "cold_turns": [],
+   "looks_before_first_edit": 15,
+   "tool_counts": {
+    "Read": 10,
+    "Bash": 6,
+    "Edit": 5,
+    "Grep": 3,
+    "Glob": 1
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 3,
+     "cache_read": 0,
+     "cache_write": 17928,
+     "output": 242,
+     "tools": [
+      "Read",
+      "Read",
+      "Bash"
+     ],
+     "cost": 0.0011693385,
+     "host": "OpenAI",
+     "prompt": 17931
+    },
+    {
+     "number": 2,
+     "input": 3,
+     "cache_read": 16119,
+     "cache_write": 8620,
+     "output": 243,
+     "tools": [
+      "Grep",
+      "Glob",
+      "Grep"
+     ],
+     "cost": 0.00067344255,
+     "host": "OpenAI",
+     "prompt": 24742
+    },
+    {
+     "number": 3,
+     "input": 3,
+     "cache_read": 24739,
+     "cache_write": 1043,
+     "output": 257,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000250749675,
+     "host": "OpenAI",
+     "prompt": 25785
+    },
+    {
+     "number": 4,
+     "input": 3,
+     "cache_read": 25782,
+     "cache_write": 4865,
+     "output": 656,
+     "tools": [
+      "Read",
+      "Grep",
+      "Read"
+     ],
+     "cost": 0.000591151275,
+     "host": "OpenAI",
+     "prompt": 30650
+    },
+    {
+     "number": 5,
+     "input": 3,
+     "cache_read": 30647,
+     "cache_write": 3034,
+     "output": 1336,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.0006702399,
+     "host": "OpenAI",
+     "prompt": 33684
+    },
+    {
+     "number": 6,
+     "input": 3,
+     "cache_read": 33681,
+     "cache_write": 3058,
+     "output": 940,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0005887332,
+     "host": "OpenAI",
+     "prompt": 36742
+    },
+    {
+     "number": 7,
+     "input": 3,
+     "cache_read": 36739,
+     "cache_write": 999,
+     "output": 204,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000294309675,
+     "host": "OpenAI",
+     "prompt": 37741
+    },
+    {
+     "number": 8,
+     "input": 3,
+     "cache_read": 37738,
+     "cache_write": 265,
+     "output": 118,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000232553475,
+     "host": "OpenAI",
+     "prompt": 38006
+    },
+    {
+     "number": 9,
+     "input": 3,
+     "cache_read": 38003,
+     "cache_write": 184,
+     "output": 1203,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00049739085,
+     "host": "OpenAI",
+     "prompt": 38190
+    },
+    {
+     "number": 10,
+     "input": 3,
+     "cache_read": 38187,
+     "cache_write": 1264,
+     "output": 353,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00035475165,
+     "host": "OpenAI",
+     "prompt": 39454
+    },
+    {
+     "number": 11,
+     "input": 3,
+     "cache_read": 39451,
+     "cache_write": 414,
+     "output": 71,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0002386197,
+     "host": "OpenAI",
+     "prompt": 39868
+    },
+    {
+     "number": 12,
+     "input": 3,
+     "cache_read": 39865,
+     "cache_write": 730,
+     "output": 331,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0003245715,
+     "host": "OpenAI",
+     "prompt": 40598
+    },
+    {
+     "number": 13,
+     "input": 3,
+     "cache_read": 40595,
+     "cache_write": 346,
+     "output": 372,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0003145725,
+     "host": "OpenAI",
+     "prompt": 40944
+    },
+    {
+     "number": 14,
+     "input": 3,
+     "cache_read": 40941,
+     "cache_write": 387,
+     "output": 749,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000412129575,
+     "host": "OpenAI",
+     "prompt": 41331
+    },
+    {
+     "number": 15,
+     "input": 3,
+     "cache_read": 41328,
+     "cache_write": 790,
+     "output": 1071,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00051867585,
+     "host": "OpenAI",
+     "prompt": 42121
+    },
+    {
+     "number": 16,
+     "input": 3,
+     "cache_read": 42118,
+     "cache_write": 1097,
+     "output": 851,
+     "tools": [],
+     "cost": 0.000487131975,
+     "host": "OpenAI",
+     "prompt": 43218
+    }
+   ],
+   "baseline_commit_tests_passed": 4,
+   "grade": {
+    "commit_tests_passed": 13,
+    "commit_tests_total": 13,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/adapters/openai_compat.py"
+    ],
+    "expected_src": [
+     "src/aisdk/adapters/openai_compat.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 1085,
+    "suite_failed": 1
+   },
+   "solved": true,
+   "final_text": "Implemented OpenAI-style cache marks for system text, message text, and tool results, plus `prompt_cache_key` sending with provider defaults and an option override.\n\nThe cache tests pass: **13 passed**. The full suite had **1085 passed, 36 skipped, and 1 unrelated failure**: a git command in `test_codetools_server.py` fails because the environment has malformed `GIT_CONFIG_KEY_0`. I couldn’t rerun the suite with that environment variable cleared because the command required approval.",
+   "arm": null,
+   "hosts": {
+    "OpenAI": 16
+   },
+   "host_changes": [],
+   "first_turn_cache_read": 0,
+   "proxy_calls": [],
+   "system_hash": null,
+   "system_change": null,
+   "model": "openai/gpt-6-luna",
+   "effort": "low",
+   "hints": true,
+   "gateway_errors": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]"
+   ]
+  },
+  {
+   "label": "8ef5a5c:low+hints",
+   "commit": "8ef5a5c",
+   "subject": "Slice 5 step 4: openrouter and openai presets in the registry, provider options from the configuration",
+   "source_lines": 58,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 236.7,
+   "turns": 15,
+   "cost_usd": 0.03513374,
+   "calls_cost_usd": 0.008495133,
+   "claude_code_cost_usd": 0.5654252,
+   "prompt_tokens": 660967,
+   "cache_read_tokens": 605251,
+   "output_tokens": 8292,
+   "hit_rate": 0.9157,
+   "cold_turns": [],
+   "looks_before_first_edit": 20,
+   "tool_counts": {
+    "Read": 11,
+    "Bash": 5,
+    "Grep": 5,
+    "Edit": 4,
+    "Glob": 4
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 3,
+     "cache_read": 0,
+     "cache_write": 17941,
+     "output": 328,
+     "tools": [
+      "Glob",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.001191427875,
+     "host": "OpenAI",
+     "prompt": 17944
+    },
+    {
+     "number": 2,
+     "input": 3,
+     "cache_read": 16131,
+     "cache_write": 9072,
+     "output": 206,
+     "tools": [
+      "Glob",
+      "Glob",
+      "Grep",
+      "Bash"
+     ],
+     "cost": 0.00069231195,
+     "host": "OpenAI",
+     "prompt": 25206
+    },
+    {
+     "number": 3,
+     "input": 3,
+     "cache_read": 25203,
+     "cache_write": 3402,
+     "output": 266,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Grep",
+      "Grep"
+     ],
+     "cost": 0.0004012371,
+     "host": "OpenAI",
+     "prompt": 28608
+    },
+    {
+     "number": 4,
+     "input": 3,
+     "cache_read": 28605,
+     "cache_write": 9287,
+     "output": 619,
+     "tools": [
+      "Grep",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000869578875,
+     "host": "OpenAI",
+     "prompt": 37895
+    },
+    {
+     "number": 5,
+     "input": 3,
+     "cache_read": 37892,
+     "cache_write": 3299,
+     "output": 46,
+     "tools": [
+      "Glob"
+     ],
+     "cost": 0.000403224525,
+     "host": "OpenAI",
+     "prompt": 41194
+    },
+    {
+     "number": 6,
+     "input": 3,
+     "cache_read": 41191,
+     "cache_write": 64,
+     "output": 42,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.00021839895,
+     "host": "OpenAI",
+     "prompt": 41258
+    },
+    {
+     "number": 7,
+     "input": 3,
+     "cache_read": 41255,
+     "cache_write": 5614,
+     "output": 3876,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.001511037,
+     "host": "OpenAI",
+     "prompt": 46872
+    },
+    {
+     "number": 8,
+     "input": 3,
+     "cache_read": 46869,
+     "cache_write": 3939,
+     "output": 743,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000659768175,
+     "host": "OpenAI",
+     "prompt": 50811
+    },
+    {
+     "number": 9,
+     "input": 3,
+     "cache_read": 50808,
+     "cache_write": 806,
+     "output": 239,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00036067185,
+     "host": "OpenAI",
+     "prompt": 51617
+    },
+    {
+     "number": 10,
+     "input": 3,
+     "cache_read": 51614,
+     "cache_write": 297,
+     "output": 1234,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000579429675,
+     "host": "OpenAI",
+     "prompt": 51914
+    },
+    {
+     "number": 11,
+     "input": 3,
+     "cache_read": 51911,
+     "cache_write": 1292,
+     "output": 144,
+     "tools": [
+      "Grep"
+     ],
+     "cost": 0.00037269045,
+     "host": "OpenAI",
+     "prompt": 53206
+    },
+    {
+     "number": 12,
+     "input": 3,
+     "cache_read": 53203,
+     "cache_write": 194,
+     "output": 91,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0002980296,
+     "host": "OpenAI",
+     "prompt": 53400
+    },
+    {
+     "number": 13,
+     "input": 3,
+     "cache_read": 53397,
+     "cache_write": 117,
+     "output": 48,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000283583025,
+     "host": "OpenAI",
+     "prompt": 53517
+    },
+    {
+     "number": 14,
+     "input": 3,
+     "cache_read": 53514,
+     "cache_write": 144,
+     "output": 133,
+     "tools": [
+      "Bash",
+      "Bash"
+     ],
+     "cost": 0.0003068703,
+     "host": "OpenAI",
+     "prompt": 53661
+    },
+    {
+     "number": 15,
+     "input": 3,
+     "cache_read": 53658,
+     "cache_write": 203,
+     "output": 277,
+     "tools": [],
+     "cost": 0.000346873725,
+     "host": "OpenAI",
+     "prompt": 53864
+    }
+   ],
+   "baseline_commit_tests_passed": 5,
+   "grade": {
+    "commit_tests_passed": 17,
+    "commit_tests_total": 17,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/config_loader.py",
+     "src/aisdk/registry.py"
+    ],
+    "expected_src": [
+     "src/aisdk/config_loader.py",
+     "src/aisdk/registry.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 752,
+    "suite_failed": 0
+   },
+   "solved": true,
+   "final_text": "Implemented the built-in OpenAI and OpenRouter registry presets and wired `provider_options` through agent construction, including option validation, API-key handling, and adapter settings.\n\nThe requested full suite passes: **752 passed** with `python3 -m pytest -q -p no:cacheprovider`.",
+   "arm": null,
+   "hosts": {
+    "OpenAI": 15
+   },
+   "host_changes": [],
+   "first_turn_cache_read": 0,
+   "proxy_calls": [],
+   "system_hash": null,
+   "system_change": null,
+   "model": "openai/gpt-6-luna",
+   "effort": "low",
+   "hints": true,
+   "gateway_errors": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]"
+   ]
+  },
+  {
+   "label": "5d172f8:low+hints",
+   "commit": "5d172f8",
+   "subject": "Slice 4 step 3: pure resume planning and the deferring approver",
+   "source_lines": 100,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 136.5,
+   "turns": 9,
+   "cost_usd": 0.033447275,
+   "calls_cost_usd": 0.004505686,
+   "claude_code_cost_usd": 0.3228894,
+   "prompt_tokens": 244182,
+   "cache_read_tokens": 206032,
+   "output_tokens": 4548,
+   "hit_rate": 0.8438,
+   "cold_turns": [],
+   "looks_before_first_edit": 20,
+   "tool_counts": {
+    "Read": 11,
+    "Bash": 4,
+    "Glob": 3,
+    "Grep": 3,
+    "Write": 2
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 3,
+     "cache_read": 0,
+     "cache_write": 17925,
+     "output": 305,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Bash"
+     ],
+     "cost": 0.001184745375,
+     "host": "OpenAI",
+     "prompt": 17928
+    },
+    {
+     "number": 2,
+     "input": 3,
+     "cache_read": 16116,
+     "cache_write": 3493,
+     "output": 148,
+     "tools": [
+      "Glob",
+      "Glob",
+      "Bash"
+     ],
+     "cost": 0.000332682075,
+     "host": "OpenAI",
+     "prompt": 19612
+    },
+    {
+     "number": 3,
+     "input": 3,
+     "cache_read": 19609,
+     "cache_write": 555,
+     "output": 224,
+     "tools": [
+      "Read",
+      "Read",
+      "Grep",
+      "Glob"
+     ],
+     "cost": 0.000186993675,
+     "host": "OpenAI",
+     "prompt": 20167
+    },
+    {
+     "number": 4,
+     "input": 3,
+     "cache_read": 20164,
+     "cache_write": 1644,
+     "output": 214,
+     "tools": [
+      "Read",
+      "Read",
+      "Grep",
+      "Bash"
+     ],
+     "cost": 0.0002546478,
+     "host": "OpenAI",
+     "prompt": 21811
+    },
+    {
+     "number": 5,
+     "input": 3,
+     "cache_read": 21808,
+     "cache_write": 3347,
+     "output": 254,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Grep"
+     ],
+     "cost": 0.000378058725,
+     "host": "OpenAI",
+     "prompt": 25158
+    },
+    {
+     "number": 6,
+     "input": 3,
+     "cache_read": 25155,
+     "cache_write": 7815,
+     "output": 794,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.000804733875,
+     "host": "OpenAI",
+     "prompt": 32973
+    },
+    {
+     "number": 7,
+     "input": 3,
+     "cache_read": 32970,
+     "cache_write": 1067,
+     "output": 2026,
+     "tools": [
+      "Write",
+      "Write"
+     ],
+     "cost": 0.000730805625,
+     "host": "OpenAI",
+     "prompt": 34040
+    },
+    {
+     "number": 8,
+     "input": 3,
+     "cache_read": 34037,
+     "cache_write": 2136,
+     "output": 58,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00031515165,
+     "host": "OpenAI",
+     "prompt": 36176
+    },
+    {
+     "number": 9,
+     "input": 3,
+     "cache_read": 36173,
+     "cache_write": 141,
+     "output": 525,
+     "tools": [],
+     "cost": 0.000317866725,
+     "host": "OpenAI",
+     "prompt": 36317
+    }
+   ],
+   "baseline_commit_tests_passed": 0,
+   "grade": {
+    "commit_tests_passed": 15,
+    "commit_tests_total": 15,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/pause.py",
+     "src/aisdk/core/resume.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/pause.py",
+     "src/aisdk/core/resume.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 627,
+    "suite_failed": 0
+   },
+   "solved": true,
+   "final_text": "Implemented `plan_resume` in `src/aisdk/core/resume.py` to plan model, finished, or tool steps while honoring recorded results and unfinished-call policy. Added `DeferringApprover` and `PauseRequested` in `src/aisdk/core/pause.py` to return saved decisions or pause for a missing one.\n\nThe full test suite passes: **627 passed**.",
+   "arm": null,
+   "hosts": {
+    "OpenAI": 9
+   },
+   "host_changes": [],
+   "first_turn_cache_read": 0,
+   "proxy_calls": [],
+   "system_hash": null,
+   "system_change": null,
+   "model": "openai/gpt-6-luna",
+   "effort": "low",
+   "hints": true,
+   "gateway_errors": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]"
+   ]
+  },
+  {
+   "label": "7517b0d:low+hints",
+   "commit": "7517b0d",
+   "subject": "Thêm retry, timeout và chuỗi model dự phòng",
+   "source_lines": 100,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 151.2,
+   "turns": 9,
+   "cost_usd": 0.015416795,
+   "calls_cost_usd": 0.005526588,
+   "claude_code_cost_usd": 0.399253,
+   "prompt_tokens": 282372,
+   "cache_read_tokens": 236700,
+   "output_tokens": 6179,
+   "hit_rate": 0.8383,
+   "cold_turns": [],
+   "looks_before_first_edit": 22,
+   "tool_counts": {
+    "Read": 15,
+    "Glob": 3,
+    "Grep": 3,
+    "Bash": 2,
+    "Write": 2,
+    "Edit": 1,
+    "Skill": 1
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 3,
+     "cache_read": 0,
+     "cache_write": 17923,
+     "output": 120,
+     "tools": [
+      "Skill"
+     ],
+     "cost": 0.001138834125,
+     "host": "OpenAI",
+     "prompt": 17926
+    },
+    {
+     "number": 2,
+     "input": 3,
+     "cache_read": 16115,
+     "cache_write": 1972,
+     "output": 235,
+     "tools": [
+      "Glob",
+      "Glob",
+      "Grep",
+      "Bash"
+     ],
+     "cost": 0.00026009775,
+     "host": "OpenAI",
+     "prompt": 18090
+    },
+    {
+     "number": 3,
+     "input": 3,
+     "cache_read": 18087,
+     "cache_write": 434,
+     "output": 204,
+     "tools": [
+      "Read",
+      "Read",
+      "Glob",
+      "Grep"
+     ],
+     "cost": 0.0001670229,
+     "host": "OpenAI",
+     "prompt": 18524
+    },
+    {
+     "number": 4,
+     "input": 3,
+     "cache_read": 18521,
+     "cache_write": 6714,
+     "output": 367,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.0005980887,
+     "host": "OpenAI",
+     "prompt": 25238
+    },
+    {
+     "number": 5,
+     "input": 3,
+     "cache_read": 25235,
+     "cache_write": 7726,
+     "output": 507,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Grep"
+     ],
+     "cost": 0.0007285905,
+     "host": "OpenAI",
+     "prompt": 32964
+    },
+    {
+     "number": 6,
+     "input": 3,
+     "cache_read": 32961,
+     "cache_write": 6123,
+     "output": 3818,
+     "tools": [
+      "Write",
+      "Write"
+     ],
+     "cost": 0.001487121075,
+     "host": "OpenAI",
+     "prompt": 39087
+    },
+    {
+     "number": 7,
+     "input": 3,
+     "cache_read": 39084,
+     "cache_write": 3926,
+     "output": 615,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00058874805,
+     "host": "OpenAI",
+     "prompt": 43013
+    },
+    {
+     "number": 8,
+     "input": 3,
+     "cache_read": 43010,
+     "cache_write": 677,
+     "output": 117,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000283894875,
+     "host": "OpenAI",
+     "prompt": 43690
+    },
+    {
+     "number": 9,
+     "input": 3,
+     "cache_read": 43687,
+     "cache_write": 150,
+     "output": 196,
+     "tools": [],
+     "cost": 0.0002741904,
+     "host": "OpenAI",
+     "prompt": 43840
+    }
+   ],
+   "baseline_commit_tests_passed": 0,
+   "grade": {
+    "commit_tests_passed": 20,
+    "commit_tests_total": 20,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/fallback.py",
+     "src/aisdk/core/retry.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/fallback.py",
+     "src/aisdk/core/retry.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 106,
+    "suite_failed": 0
+   },
+   "solved": true,
+   "final_text": "Implemented `RetryMiddleware` with bounded exponential backoff, jitter, `Retry-After`, per-call timeouts, and retry events. Added `FallbackMiddleware` to try distinct fallback models after eligible failures and emit handoff events.\n\nFull suite passes: **106 passed** with `python3 -m pytest -q -p no:cacheprovider`.",
+   "arm": null,
+   "hosts": {
+    "OpenAI": 9
+   },
+   "host_changes": [],
+   "first_turn_cache_read": 0,
+   "proxy_calls": [],
+   "system_hash": null,
+   "system_change": null,
+   "model": "openai/gpt-6-luna",
+   "effort": "low",
+   "hints": true,
+   "gateway_errors": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]"
+   ]
+  },
+  {
+   "label": "45424ec:low+hints",
+   "commit": "45424ec",
+   "subject": "Slice 3 step 3: context compaction middleware (none, clear_tool_results, window, summarize)",
+   "source_lines": 162,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 306.3,
+   "turns": 13,
+   "cost_usd": 0.035506838,
+   "calls_cost_usd": 0.008097539,
+   "claude_code_cost_usd": 0.5709337999999999,
+   "prompt_tokens": 466268,
+   "cache_read_tokens": 417064,
+   "output_tokens": 12077,
+   "hit_rate": 0.8945,
+   "cold_turns": [],
+   "looks_before_first_edit": 18,
+   "tool_counts": {
+    "Read": 14,
+    "Bash": 4,
+    "Edit": 2,
+    "Glob": 2,
+    "Grep": 2,
+    "Skill": 1,
+    "Write": 1
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 3,
+     "cache_read": 0,
+     "cache_write": 17912,
+     "output": 101,
+     "tools": [
+      "Skill"
+     ],
+     "cost": 0.001133451,
+     "host": "OpenAI",
+     "prompt": 17915
+    },
+    {
+     "number": 2,
+     "input": 3,
+     "cache_read": 16106,
+     "cache_write": 1951,
+     "output": 182,
+     "tools": [
+      "Read",
+      "Read",
+      "Glob"
+     ],
+     "cost": 0.000245636325,
+     "host": "OpenAI",
+     "prompt": 18060
+    },
+    {
+     "number": 3,
+     "input": 3,
+     "cache_read": 18057,
+     "cache_write": 3080,
+     "output": 253,
+     "tools": [
+      "Glob",
+      "Read",
+      "Grep",
+      "Bash"
+     ],
+     "cost": 0.00034272315,
+     "host": "OpenAI",
+     "prompt": 21140
+    },
+    {
+     "number": 4,
+     "input": 3,
+     "cache_read": 21137,
+     "cache_write": 2602,
+     "output": 318,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.0003444804,
+     "host": "OpenAI",
+     "prompt": 23742
+    },
+    {
+     "number": 5,
+     "input": 3,
+     "cache_read": 23739,
+     "cache_write": 4761,
+     "output": 250,
+     "tools": [
+      "Grep",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000474118425,
+     "host": "OpenAI",
+     "prompt": 28503
+    },
+    {
+     "number": 6,
+     "input": 3,
+     "cache_read": 28500,
+     "cache_write": 5777,
+     "output": 9190,
+     "tools": [
+      "Write"
+     ],
+     "cost": 0.002773200375,
+     "host": "OpenAI",
+     "prompt": 34280
+    },
+    {
+     "number": 7,
+     "input": 3,
+     "cache_read": 34277,
+     "cache_write": 9242,
+     "output": 111,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0007691409,
+     "host": "OpenAI",
+     "prompt": 43522
+    },
+    {
+     "number": 8,
+     "input": 3,
+     "cache_read": 43519,
+     "cache_write": 749,
+     "output": 429,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.000368089425,
+     "host": "OpenAI",
+     "prompt": 44271
+    },
+    {
+     "number": 9,
+     "input": 3,
+     "cache_read": 44268,
+     "cache_write": 1787,
+     "output": 925,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000558783225,
+     "host": "OpenAI",
+     "prompt": 46058
+    },
+    {
+     "number": 10,
+     "input": 3,
+     "cache_read": 46055,
+     "cache_write": 968,
+     "output": 88,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00030979575,
+     "host": "OpenAI",
+     "prompt": 47026
+    },
+    {
+     "number": 11,
+     "input": 3,
+     "cache_read": 47023,
+     "cache_write": 126,
+     "output": 59,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0002553111,
+     "host": "OpenAI",
+     "prompt": 47152
+    },
+    {
+     "number": 12,
+     "input": 3,
+     "cache_read": 47149,
+     "cache_write": 85,
+     "output": 56,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000252655425,
+     "host": "OpenAI",
+     "prompt": 47237
+    },
+    {
+     "number": 13,
+     "input": 3,
+     "cache_read": 47234,
+     "cache_write": 125,
+     "output": 115,
+     "tools": [],
+     "cost": 0.000270153675,
+     "host": "OpenAI",
+     "prompt": 47362
+    }
+   ],
+   "baseline_commit_tests_passed": 0,
+   "grade": {
+    "commit_tests_passed": 21,
+    "commit_tests_total": 21,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/context.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/context.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 482,
+    "suite_failed": 0
+   },
+   "solved": true,
+   "final_text": "Implemented context compaction middleware in `src/aisdk/core/context.py`: token estimation, tool-result clearing, chunk-aligned windowing that preserves tool-call pairs, and summarization with summary caching and usage accounting.\n\nThe full suite passes: **482 passed**.",
+   "arm": null,
+   "hosts": {
+    "OpenAI": 13
+   },
+   "host_changes": [],
+   "first_turn_cache_read": 0,
+   "proxy_calls": [],
+   "system_hash": null,
+   "system_change": null,
+   "model": "openai/gpt-6-luna",
+   "effort": "low",
+   "hints": true,
+   "gateway_errors": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]"
+   ]
+  },
+  {
+   "label": "9ecc934:low+hints",
+   "commit": "9ecc934",
+   "subject": "Slice 4 step 4: runner writes checkpoints, pauses for approval and resumes from a checkpoint",
+   "source_lines": 159,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 476.5,
+   "turns": 21,
+   "cost_usd": 0.037022071,
+   "calls_cost_usd": 0.012321285,
+   "claude_code_cost_usd": 0.8324582,
+   "prompt_tokens": 871994,
+   "cache_read_tokens": 816006,
+   "output_tokens": 19469,
+   "hit_rate": 0.9358,
+   "cold_turns": [],
+   "looks_before_first_edit": 18,
+   "tool_counts": {
+    "Read": 14,
+    "Edit": 11,
+    "Bash": 3,
+    "Glob": 3,
+    "Grep": 2
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 3,
+     "cache_read": 0,
+     "cache_write": 17922,
+     "output": 187,
+     "tools": [
+      "Glob",
+      "Glob",
+      "Bash"
+     ],
+     "cost": 0.00115535475,
+     "host": "OpenAI",
+     "prompt": 17925
+    },
+    {
+     "number": 2,
+     "input": 3,
+     "cache_read": 16116,
+     "cache_write": 2239,
+     "output": 172,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Glob"
+     ],
+     "cost": 0.000261030825,
+     "host": "OpenAI",
+     "prompt": 18358
+    },
+    {
+     "number": 3,
+     "input": 3,
+     "cache_read": 18355,
+     "cache_write": 6909,
+     "output": 258,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Grep"
+     ],
+     "cost": 0.000582355125,
+     "host": "OpenAI",
+     "prompt": 25267
+    },
+    {
+     "number": 4,
+     "input": 3,
+     "cache_read": 25264,
+     "cache_write": 5459,
+     "output": 286,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Grep"
+     ],
+     "cost": 0.000533765925,
+     "host": "OpenAI",
+     "prompt": 30726
+    },
+    {
+     "number": 5,
+     "input": 3,
+     "cache_read": 30723,
+     "cache_write": 3387,
+     "output": 6485,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.001966835475,
+     "host": "OpenAI",
+     "prompt": 34113
+    },
+    {
+     "number": 6,
+     "input": 3,
+     "cache_read": 34110,
+     "cache_write": 7430,
+     "output": 240,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00068812425,
+     "host": "OpenAI",
+     "prompt": 41543
+    },
+    {
+     "number": 7,
+     "input": 3,
+     "cache_read": 41540,
+     "cache_write": 300,
+     "output": 198,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000273339,
+     "host": "OpenAI",
+     "prompt": 41843
+    },
+    {
+     "number": 8,
+     "input": 3,
+     "cache_read": 41840,
+     "cache_write": 253,
+     "output": 309,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000299388375,
+     "host": "OpenAI",
+     "prompt": 42096
+    },
+    {
+     "number": 9,
+     "input": 3,
+     "cache_read": 42093,
+     "cache_write": 369,
+     "output": 204,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000281830725,
+     "host": "OpenAI",
+     "prompt": 42465
+    },
+    {
+     "number": 10,
+     "input": 3,
+     "cache_read": 42462,
+     "cache_write": 259,
+     "output": 344,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000311501025,
+     "host": "OpenAI",
+     "prompt": 42724
+    },
+    {
+     "number": 11,
+     "input": 3,
+     "cache_read": 42721,
+     "cache_write": 399,
+     "output": 265,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000301893075,
+     "host": "OpenAI",
+     "prompt": 43123
+    },
+    {
+     "number": 12,
+     "input": 3,
+     "cache_read": 43120,
+     "cache_write": 320,
+     "output": 135,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000266805,
+     "host": "OpenAI",
+     "prompt": 43443
+    },
+    {
+     "number": 13,
+     "input": 3,
+     "cache_read": 43440,
+     "cache_write": 190,
+     "output": 344,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00031207275,
+     "host": "OpenAI",
+     "prompt": 43633
+    },
+    {
+     "number": 14,
+     "input": 3,
+     "cache_read": 43630,
+     "cache_write": 399,
+     "output": 1985,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.000732092625,
+     "host": "OpenAI",
+     "prompt": 44032
+    },
+    {
+     "number": 15,
+     "input": 3,
+     "cache_read": 44029,
+     "cache_write": 3001,
+     "output": 56,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.000417638925,
+     "host": "OpenAI",
+     "prompt": 47033
+    },
+    {
+     "number": 16,
+     "input": 3,
+     "cache_read": 47030,
+     "cache_write": 421,
+     "output": 4161,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.001288843875,
+     "host": "OpenAI",
+     "prompt": 47454
+    },
+    {
+     "number": 17,
+     "input": 3,
+     "cache_read": 47451,
+     "cache_write": 4200,
+     "output": 1504,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00086714595,
+     "host": "OpenAI",
+     "prompt": 51654
+    },
+    {
+     "number": 18,
+     "input": 3,
+     "cache_read": 51651,
+     "cache_write": 1543,
+     "output": 278,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000420099075,
+     "host": "OpenAI",
+     "prompt": 53197
+    },
+    {
+     "number": 19,
+     "input": 3,
+     "cache_read": 53194,
+     "cache_write": 317,
+     "output": 132,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000315743175,
+     "host": "OpenAI",
+     "prompt": 53514
+    },
+    {
+     "number": 20,
+     "input": 3,
+     "cache_read": 53511,
+     "cache_write": 215,
+     "output": 331,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000360253575,
+     "host": "OpenAI",
+     "prompt": 53729
+    },
+    {
+     "number": 21,
+     "input": 3,
+     "cache_read": 53726,
+     "cache_write": 393,
+     "output": 1595,
+     "tools": [],
+     "cost": 0.000685171575,
+     "host": "OpenAI",
+     "prompt": 54122
+    }
+   ],
+   "baseline_commit_tests_passed": 0,
+   "grade": {
+    "commit_tests_passed": 9,
+    "commit_tests_total": 9,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/approval.py",
+     "src/aisdk/core/runner.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/approval.py",
+     "src/aisdk/core/runner.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 636,
+    "suite_failed": 0
+   },
+   "solved": true,
+   "final_text": "Implemented durable checkpointing, tool-result journaling, approval pauses, and checkpoint-based resume in `runner.py`; updated approval handling so deferred requests pause durable runs and become readable refusals without a store.\n\nThe full test suite passes: **636 passed** with `python3 -m pytest -q -p no:cacheprovider`.",
+   "arm": null,
+   "hosts": {
+    "OpenAI": 21
+   },
+   "host_changes": [],
+   "first_turn_cache_read": 0,
+   "proxy_calls": [],
+   "system_hash": null,
+   "system_change": null,
+   "model": "openai/gpt-6-luna",
+   "effort": "low",
+   "hints": true,
+   "gateway_errors": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922. [context_management, max_tokens, messages, metadata, model, output_config, provider, reasoning, stream, system, thinking, tools]"
+   ]
+  }
+ ]
+}

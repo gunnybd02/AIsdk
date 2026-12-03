@@ -21,3 +21,8 @@ hosts = ["deepinfra/fp8", "sail-research/fp4/us"]
 match = "claude"
 hosts = ["anthropic"]
 fallbacks = true
+
+[[routes]]                                     # GPT-6 Luna on OpenAI's cheap flex tier, with a low reasoning effort for every harness
+match = "gpt-6-luna"
+hosts = ["openai/flex"]
+body = { reasoning = { effort = "low" } }      # added only where the harness did not set reasoning itself

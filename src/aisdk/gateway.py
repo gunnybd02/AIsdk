@@ -177,6 +177,8 @@ class Gateway:
         if body is not None:
             sent, marks = core.rewrite(body, wire, route, self.config.cache, self.rules, session)
             raw = json.dumps(sent).encode()
+        else:
+            sent = {}
         request = urllib.request.Request(self.config.upstream + path, data=raw, headers=self._headers(handler.headers),
                                          method=handler.command)
         reader = core.AnswerReader(wire)
@@ -188,12 +190,15 @@ class Gateway:
             state["done"] = True
             seen = reader.seen
             before = self.hosts.see(session or seen.model or model, seen.host)
+            failed = state["status"] >= 400
             call = GatewayCall(
                 ts=now, wire=wire, path=bare_path, model=seen.model or model, route=route.match if route else None, host=seen.host,
                 previous_host=before, status=state["status"], stream=bool(body.get("stream")), input_tokens=seen.input_tokens,
                 cache_read_tokens=seen.cache_read_tokens, cache_write_tokens=seen.cache_write_tokens,
                 output_tokens=seen.output_tokens, cost_usd=seen.cost_usd, ttfb_s=round(state["ttfb"], 3),
                 seconds=round(time.monotonic() - started, 3), marks_added=marks, system_hash=system_hash, agent=agent,
+                error=_error_text(state.get("error_body")) if failed else None,
+                sent_keys=tuple(sorted(sent)) if failed else (),
             )
             self.ledger.add(call)
             cost = "?" if call.cost_usd is None else f"${call.cost_usd:.6f}"
@@ -234,11 +239,14 @@ class Gateway:
                 content = answer.read()
                 state["ttfb"] = time.monotonic() - started
                 reader.body(content)
+                if state["status"] >= 400:
+                    state["error_body"] = content
                 record()
                 handler.send_header("Content-Length", str(len(content)))
                 handler.end_headers()
                 handler.wfile.write(content)
         except (urllib.error.URLError, OSError) as broken:
+            state["error_body"] = str(broken).encode()
             record()
             message = json.dumps({"type": "error", "error": {"type": "gateway_error", "message": f"aisdk gateway: {broken}"}})
             try:
@@ -250,6 +258,22 @@ class Gateway:
     def _say(self, line: str) -> None:
         if self._log:
             self._log(f"[gateway] {line}")
+
+
+def _error_text(raw: Optional[bytes]) -> Optional[str]:
+    """The message of an upstream error body, cut short (it may echo part of the request: only the message is kept)."""
+    if not raw:
+        return None
+    try:
+        data = json.loads(raw)
+        error = data.get("error") if isinstance(data, dict) else None
+        message = error.get("message") if isinstance(error, dict) else error
+        metadata = error.get("metadata") if isinstance(error, dict) else None
+        raw_inner = metadata.get("raw") if isinstance(metadata, dict) else None
+        text = " | ".join(str(x) for x in (message, raw_inner) if x)
+    except (json.JSONDecodeError, UnicodeDecodeError, AttributeError):
+        text = raw.decode("utf-8", "replace")
+    return text[:500] or None
 
 
 def _send(handler: BaseHTTPRequestHandler, status: int, kind: str, payload: bytes) -> None:

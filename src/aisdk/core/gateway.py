@@ -172,6 +172,17 @@ def add_marks(body: Mapping[str, Any], wire: Wire, most: int, ttl: Optional[str]
     return out, added
 
 
+def add_missing(body: Mapping[str, Any], extra: Mapping[str, Any]) -> dict:
+    """``body`` with the fields of ``extra`` it does not have; where both hold an object, the same inside it."""
+    out = dict(body)
+    for key, value in extra.items():
+        if key not in out:
+            out[key] = value
+        elif isinstance(out[key], Mapping) and isinstance(value, Mapping):
+            out[key] = add_missing(out[key], value)
+    return out
+
+
 def rewrite(body: Mapping[str, Any], wire: Wire, route: Optional[GatewayRoute], cache: GatewayCacheConfig, rules: CacheRules,
             session: Optional[str] = None) -> tuple[dict, int]:
     """The body to send upstream and how many cache marks were added. Only Anthropic and OpenAI Chat bodies change: the route's
@@ -181,6 +192,7 @@ def rewrite(body: Mapping[str, Any], wire: Wire, route: Optional[GatewayRoute], 
     out = dict(body)
     if route is not None:
         out["provider"] = provider_object(route, body.get("provider") if isinstance(body.get("provider"), Mapping) else None)
+        out = add_missing(out, route.body)
     if cache.key and session:
         out["prompt_cache_key"] = session
     added = 0

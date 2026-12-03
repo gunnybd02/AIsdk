@@ -1,0 +1,239 @@
+{
+ "experiment": "Luna as Claude's assistant in Claude Code",
+ "lead": "anthropic/claude-haiku-5.5",
+ "assistant": "openai/gpt-6-luna",
+ "host": "openai/flex",
+ "commits": [
+  "5a72aeb",
+  "45424ec"
+ ],
+ "total_cost_usd": 0.055352256,
+ "runs": [
+  {
+   "commit": "5a72aeb",
+   "mode": "alone",
+   "ended": "exit 0",
+   "seconds": 57.3,
+   "solved": true,
+   "grade": {
+    "commit_tests_passed": 8,
+    "commit_tests_total": 8,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/contract/__init__.py",
+     "src/aisdk/contract/events.py",
+     "src/aisdk/core/runner.py"
+    ],
+    "expected_src": [
+     "src/aisdk/contract/__init__.py",
+     "src/aisdk/contract/events.py",
+     "src/aisdk/core/runner.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 1093,
+    "suite_failed": 1
+   },
+   "calls": 13,
+   "cost_usd": 0.011729515,
+   "luna_cost_usd": 0,
+   "claude_cost_usd": 0.011729515,
+   "by_model": {
+    "anthropic/claude-haiku-5.5": {
+     "calls": 13,
+     "cost": 0.011729515,
+     "input": 439371,
+     "cached": 403902
+    }
+   },
+   "agents": [
+    {
+     "agent": "You are a Claude agent, built on Anthropic's Claude Agent S…",
+     "calls": 13,
+     "cost": 0.011729515,
+     "hit_rate": 0.9193,
+     "models": [
+      "anthropic/claude-haiku-5.5"
+     ]
+    }
+   ],
+   "errors": []
+  },
+  {
+   "commit": "5a72aeb",
+   "mode": "lead+luna",
+   "ended": "exit 0",
+   "seconds": 251.9,
+   "solved": true,
+   "grade": {
+    "commit_tests_passed": 8,
+    "commit_tests_total": 8,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/contract/__init__.py",
+     "src/aisdk/contract/events.py",
+     "src/aisdk/core/runner.py"
+    ],
+    "expected_src": [
+     "src/aisdk/contract/__init__.py",
+     "src/aisdk/contract/events.py",
+     "src/aisdk/core/runner.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 1093,
+    "suite_failed": 1
+   },
+   "calls": 26,
+   "cost_usd": 0.010283556,
+   "luna_cost_usd": 0.004454718,
+   "claude_cost_usd": 0.005828838,
+   "by_model": {
+    "anthropic/claude-haiku-5.5": {
+     "calls": 10,
+     "cost": 0.005828838,
+     "input": 243137,
+     "cached": 228564
+    },
+    "openai/gpt-6-luna": {
+     "calls": 16,
+     "cost": 0.004454718,
+     "input": 374004,
+     "cached": 346638
+    }
+   },
+   "agents": [
+    {
+     "agent": "You are a Claude agent, built on Anthropic's Claude Agent S…",
+     "calls": 10,
+     "cost": 0.005828838,
+     "hit_rate": 0.9401,
+     "models": [
+      "anthropic/claude-haiku-5.5"
+     ]
+    },
+    {
+     "agent": "You implement code changes in this repository. Read the tes…",
+     "calls": 16,
+     "cost": 0.004454718,
+     "hit_rate": 0.9268,
+     "models": [
+      "openai/gpt-6-luna"
+     ]
+    }
+   ],
+   "errors": []
+  },
+  {
+   "commit": "45424ec",
+   "mode": "alone",
+   "ended": "exit 0",
+   "seconds": 119.7,
+   "solved": true,
+   "grade": {
+    "commit_tests_passed": 21,
+    "commit_tests_total": 21,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/context.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/context.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 482,
+    "suite_failed": 0
+   },
+   "calls": 6,
+   "cost_usd": 0.019445471,
+   "luna_cost_usd": 0,
+   "claude_cost_usd": 0.019445471,
+   "by_model": {
+    "anthropic/claude-haiku-5.5": {
+     "calls": 6,
+     "cost": 0.019445471,
+     "input": 184519,
+     "cached": 136919
+    }
+   },
+   "agents": [
+    {
+     "agent": "You are a Claude agent, built on Anthropic's Claude Agent S…",
+     "calls": 6,
+     "cost": 0.019445471,
+     "hit_rate": 0.742,
+     "models": [
+      "anthropic/claude-haiku-5.5"
+     ]
+    }
+   ],
+   "errors": []
+  },
+  {
+   "commit": "45424ec",
+   "mode": "lead+luna",
+   "ended": "exit 0",
+   "seconds": 447.5,
+   "solved": true,
+   "grade": {
+    "commit_tests_passed": 21,
+    "commit_tests_total": 21,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/context.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/context.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 482,
+    "suite_failed": 0
+   },
+   "calls": 22,
+   "cost_usd": 0.013893714,
+   "luna_cost_usd": 0.007286603,
+   "claude_cost_usd": 0.006607112,
+   "by_model": {
+    "openai/gpt-6-luna": {
+     "calls": 14,
+     "cost": 0.007286603,
+     "input": 328176,
+     "cached": 294496
+    },
+    "anthropic/claude-haiku-5.5": {
+     "calls": 8,
+     "cost": 0.006607112,
+     "input": 178436,
+     "cached": 145680
+    }
+   },
+   "agents": [
+    {
+     "agent": "You implement code changes in this repository. Read the tes…",
+     "calls": 14,
+     "cost": 0.007286603,
+     "hit_rate": 0.8974,
+     "models": [
+      "openai/gpt-6-luna"
+     ]
+    },
+    {
+     "agent": "You are a Claude agent, built on Anthropic's Claude Agent S…",
+     "calls": 8,
+     "cost": 0.006607112,
+     "hit_rate": 0.8164,
+     "models": [
+      "anthropic/claude-haiku-5.5"
+     ]
+    }
+   ],
+   "errors": []
+  }
+ ]
+}

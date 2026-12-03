@@ -2,7 +2,7 @@
 that serve a model, marks the prompt cache for the model families that need marks, keeps a ledger of what each call really cost,
 and refuses calls once a budget is spent. These are its configuration and the line it writes to the ledger for each call."""
 import ipaddress
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import Field, field_validator, model_validator
 
@@ -19,6 +19,9 @@ class GatewayRoute(Frozen):
     match: str = Field(min_length=1)
     hosts: tuple[str, ...] = Field(min_length=1)
     fallbacks: bool = False
+    body: dict[str, Any] = Field(default_factory=dict)
+    """Fields added to the request body of this route, where the harness did not set them (objects are merged key by key):
+    for example ``{"reasoning": {"effort": "low"}}`` sets a model's reasoning effort for a harness that has no setting for it."""
 
     @field_validator("hosts")
     @classmethod
@@ -106,6 +109,8 @@ class GatewayCall(Frozen):
     seconds: float = 0.0
     marks_added: int = Field(default=0, ge=0)
     refused: Optional[Literal["budget"]] = None
+    error: Optional[str] = None  # what the upstream said when it refused the call (4xx/5xx), cut short
+    sent_keys: tuple[str, ...] = ()  # the top-level fields of a refused request, to see which one it did not take
     system_hash: Optional[str] = None  # of the request's system prompt: a harness's subagents each have their own
     agent: Optional[str] = None  # a short name for that system prompt (its first words), to group the ledger by agent
 
