@@ -45,11 +45,12 @@ def test_the_chosen_commits_change_only_source_and_tests_and_have_tests():
 # ---------------------------------------------------------------- stream-json
 
 
-def _call(mid, usage, *blocks, cost=None):
+def _call(mid, usage, *blocks, cost=None, host=None):
     """The events of one model call: message_start (zero usage), the assistant blocks (zero usage), message_delta (the usage)."""
     zero = {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": None}
     delta = {**usage, **({"cost": cost} if cost is not None else {})}
-    return [json.dumps({"type": "stream_event", "event": {"type": "message_start", "message": {"id": mid, "usage": zero}}}),
+    start = {"id": mid, "usage": zero, **({"provider": host} if host else {})}
+    return [json.dumps({"type": "stream_event", "event": {"type": "message_start", "message": start}}),
             *[json.dumps({"type": "assistant", "message": {"id": mid, "content": [b], "usage": zero}}) for b in blocks],
             json.dumps({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"text": "x"}}}),
             json.dumps({"type": "stream_event", "event": {"type": "message_delta", "usage": delta}})]
@@ -209,3 +210,56 @@ def test_key_usage_is_read_from_the_usage_field_and_secrets_are_scrubbed():
     assert cr.parse_key_usage('{"data": {"usage": 0.091299203, "limit": 10}}') == pytest.approx(0.091299203)
     fake = "sk-or-v1-" + "a" * 40
     assert cr.scrub(f"token {fake} end") == "token [redacted] end"
+
+
+# ---------------------------------------------------------------- the cache proxy experiment
+
+
+HOSTED = [
+    *_call("h1", {"input_tokens": 11000, "cache_read_input_tokens": 0, "output_tokens": 10}, _tool("a", "Read"), host="DeepInfra"),
+    *_call("h2", {"input_tokens": 100, "cache_read_input_tokens": 10900, "output_tokens": 10}, _tool("b", "Read"), host="DeepInfra"),
+    *_call("h3", {"input_tokens": 11200, "cache_read_input_tokens": 0, "output_tokens": 10}, _tool("c", "Bash"), host="Wafer"),
+    *_call("h4", {"input_tokens": 100, "cache_read_input_tokens": 11200, "output_tokens": 10}, host=None),
+    *_call("h5", {"input_tokens": 100, "cache_read_input_tokens": 11300, "output_tokens": 10}, host="Wafer"),
+]
+
+
+def test_the_host_of_each_call_is_read_from_message_start_and_changes_are_counted():
+    stream = cr.parse_stream(HOSTED)
+    assert [t.host for t in stream.turns] == ["DeepInfra", "DeepInfra", "Wafer", None, "Wafer"]
+    assert stream.host_changes() == [3], "a call with no known host is skipped, not counted as a change"
+    assert stream.hosts() == {"DeepInfra": 2, "Wafer": 2}
+    assert stream.cold_turns() == [3], "the change of host is where the cache went cold"
+    assert cr.parse_stream(SAMPLE).host_changes() == [] and cr.parse_stream(SAMPLE).hosts() == {}
+
+
+def test_arms_take_turns_on_each_commit_and_unknown_arms_are_refused():
+    plan = cr.arm_plan(["none", "key", "pin"])
+    assert plan[:3] == [("e9c3961", "e9c3961", "none"), ("e9c3961", "e9c3961", "key"), ("e9c3961", "e9c3961", "pin")]
+    assert len(plan) == 27 and plan[-1] == (cr.RERUN, f"{cr.RERUN}-run2", "pin")
+    assert cr.arm_plan(["pin"], only=["5d172f8"]) == [("5d172f8", "5d172f8", "pin")]
+    with pytest.raises(ValueError):
+        cr.arm_plan(["sticky"])
+    with pytest.raises(ValueError):
+        cr.arm_plan([])
+    assert cr.PIN_HOST == "deepinfra/fp8" and cr.PROXY_BUDGET_USD <= 1.5
+
+
+def test_through_the_local_proxy_the_agent_skips_the_network_proxy_for_the_loopback_only(tmp_path):
+    base = {"PATH": "/usr/bin", "HTTPS_PROXY": "http://proxy", "NO_PROXY": "example.internal"}
+    local = cr.claude_env(tmp_path, tmp_path / "cfg", base, base_url="http://127.0.0.1:4321")
+    assert local["ANTHROPIC_BASE_URL"] == "http://127.0.0.1:4321" and local["HTTPS_PROXY"] == "http://proxy"
+    assert local["NO_PROXY"] == "example.internal,127.0.0.1,localhost" and local["no_proxy"] == "127.0.0.1,localhost"
+    direct = cr.claude_env(tmp_path, tmp_path / "cfg", base)
+    assert direct["ANTHROPIC_BASE_URL"] == "https://openrouter.ai/api" and direct["NO_PROXY"] == "example.internal"
+    assert "no_proxy" not in direct
+
+
+def test_the_place_where_two_system_prompts_differ_is_found_with_text_around_it():
+    before = "You are a coding agent.\nWorking directory: /tmp/ccr-a1\nDate: 2026-12-03"
+    now = "You are a coding agent.\nWorking directory: /tmp/ccr-b2\nDate: 2026-12-03"
+    change = cr.system_change(before, now, context=10)
+    assert change["offset"] == before.index("a1") and change["chars"] == len(now)
+    assert change["before"] == " /tmp/ccr-a1\nDate: 2" and change["after"] == " /tmp/ccr-b2\nDate: 2"
+    assert 0 < change["share_same"] < 1 and cr.system_change(now, now) is None
+    assert cr.system_change("abc", "abcdef")["offset"] == 3
