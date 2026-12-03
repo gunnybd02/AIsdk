@@ -4,18 +4,23 @@
 
 Exit codes of ``run`` and ``resume``: 0 the run completed, 1 it failed (or the setup is wrong), 2 it stopped on the budget,
 3 it paused to wait for an approval, 4 its answer was cut at ``max_tokens``. ``aisdk runs`` lists the saved durable runs.
+
+``aisdk gateway serve`` runs the local gateway that agent harnesses point at (it pins hosts, marks the cache, keeps a ledger of
+real costs and stops at a budget); ``aisdk gateway report`` sums its ledger up. A wrong gateway configuration exits with 2.
 """
 import argparse
 import asyncio
 import json
+import os
 import sys
+import time
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional, Sequence, TextIO
 
 from aisdk import __version__
 from aisdk.adapters.filememory import FileMemoryStore
 from aisdk.adapters.filerun import FileRunStore
-from aisdk.config_loader import build_agent, config_from_dict, load_config, open_agent
+from aisdk.config_loader import build_agent, config_from_dict, load_config, load_gateway_config, open_agent
 from aisdk.contract.config import AgentConfig
 from aisdk.contract.errors import AisdkError, ConfigError
 from aisdk.contract.events import Event, RunResult, TextDelta
@@ -25,6 +30,7 @@ from aisdk.ports.tracer import Tracer
 
 DEFAULT_CONFIG = "aisdk.toml"
 DEFAULT_RUNS = ".aisdk/runs"
+DEFAULT_GATEWAY = "gateway.toml"
 
 SAMPLE_CONFIG = '''\
 # AIsdk configuration. Change the model here, not in your code.
@@ -304,6 +310,79 @@ async def _list_runs(config: AgentConfig, status: Optional[str]) -> list:
     return sorted((c for c in found if status is None or c.status == status), key=lambda c: (-c.updated_at, c.run_id))
 
 
+def _gateway_config(args: argparse.Namespace):
+    config = load_gateway_config(args.config)
+    changes = {k: v for k, v in (("listen", getattr(args, "listen", None)), ("ledger", getattr(args, "ledger", None)),
+                                 ("max_usd", getattr(args, "max_usd", None))) if v is not None}
+    if changes:
+        from aisdk.config_loader import gateway_config_from_dict
+        config = gateway_config_from_dict({**config.model_dump(mode="json"), **changes}, source=args.config)
+    return config
+
+
+def _gateway_serve(args: argparse.Namespace, out: TextIO = sys.stdout) -> int:
+    from aisdk.gateway import Gateway
+
+    try:
+        config = _gateway_config(args)
+    except ConfigError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    gateway = Gateway(config, log=None if args.quiet else lambda line: print(line, file=sys.stderr, flush=True))
+    try:
+        gateway.start()
+    except OSError as e:
+        print(f"error: cannot listen on {config.listen}: {e.strerror or e}", file=sys.stderr)
+        return 1
+    key = next((f"from {name}" for name in config.key_env if os.environ.get(name)), "passed on from each caller")
+    budget = f"${config.max_usd:.2f} (spent ${gateway.ledger.spent:.4f} so far)" if config.max_usd else "none"
+    lines = [f"aisdk gateway on {gateway.base_url} -> {config.upstream}", f"  key: {key}", f"  budget: {budget}",
+             f"  ledger: {gateway.ledger.path}", f"  cache marks: {config.cache.marks}, cache key: {'on' if config.cache.key else 'off'}"]
+    lines += [f"  route: {r.match} -> {', '.join(r.hosts)}{' (then any host)' if r.fallbacks else ''}" for r in config.routes] or \
+        ["  route: none (every model goes where the upstream sends it)"]
+    lines += ["Point a harness at it:", f"  Claude Code: ANTHROPIC_BASE_URL={gateway.base_url}",
+              f"  opencode and OpenAI-style tools: base URL {gateway.base_url}/v1", "Stop with Ctrl-C."]
+    print("\n".join(lines), file=out, flush=True)
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        gateway.close()
+    return 0
+
+
+def _gateway_report(args: argparse.Namespace) -> int:
+    from aisdk.core.gateway import read_ledger, summarize
+
+    try:
+        ledger = Path(args.ledger) if args.ledger else Path(load_gateway_config(args.config).ledger)
+    except ConfigError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    if not ledger.exists():
+        print(f"error: no ledger at {ledger}: no call went through the gateway yet", file=sys.stderr)
+        return 1
+    calls = read_ledger(ledger.read_text(encoding="utf-8").splitlines())
+    rows = summarize(calls)
+    if args.json:
+        print(json.dumps([{**vars(r), "hit_rate": r.hit_rate} for r in rows], ensure_ascii=False, indent=2))
+        return 0
+    print(f"{'model':<40} {'host':<18} {'calls':>5} {'in':>9} {'cached':>9} {'hit':>5} {'out':>7} {'cost $':>10} {'moves':>5} "
+          f"{'refused':>7} {'errors':>6}")
+    for r in rows:
+        hit = "-" if r.hit_rate is None else f"{r.hit_rate:.0%}"
+        print(f"{r.model[:40]:<40} {r.host[:18]:<18} {r.calls:>5} {r.input_tokens:>9} {r.cache_read_tokens:>9} {hit:>5} "
+              f"{r.output_tokens:>7} {r.cost_usd:>10.6f} {r.host_changes:>5} {r.refused:>7} {r.errors:>6}")
+    total_in = sum(r.input_tokens for r in rows)
+    hit = f"{sum(r.cache_read_tokens for r in rows) / total_in:.0%}" if total_in else "-"
+    print(f"total: {len(calls)} calls, ${sum(r.cost_usd for r in rows):.6f}, cache hit {hit}, "
+          f"{sum(r.host_changes for r in rows)} host changes, {sum(r.refused for r in rows)} refused, "
+          f"{sum(r.unpriced for r in rows)} without a cost")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="aisdk", description="Run an agent from a configuration file.")
     parser.add_argument("--version", action="version", version=f"aisdk {__version__}")
@@ -348,6 +427,18 @@ def build_parser() -> argparse.ArgumentParser:
     listing.add_argument("--json", action="store_true", help="print them as JSON")
     forget = memory_commands.add_parser("forget", help="delete a note")
     forget.add_argument("id", help="the id shown by `aisdk memory list`")
+    gateway = commands.add_parser("gateway", help="the local gateway that agent harnesses point at")
+    gateway_commands = gateway.add_subparsers(dest="gateway_command", required=True)
+    serve = gateway_commands.add_parser("serve", help="run the gateway until Ctrl-C")
+    serve.add_argument("--config", default=DEFAULT_GATEWAY, help=f"the gateway configuration (default {DEFAULT_GATEWAY})")
+    serve.add_argument("--listen", help="host:port instead of the one in the file")
+    serve.add_argument("--ledger", help="the ledger file instead of the one in the file")
+    serve.add_argument("--max-usd", type=float, dest="max_usd", help="the budget instead of the one in the file")
+    serve.add_argument("--quiet", action="store_true", help="do not print a line per call")
+    report = gateway_commands.add_parser("report", help="sum the gateway's ledger up by model and host")
+    report.add_argument("--config", default=DEFAULT_GATEWAY, help=f"the gateway configuration (default {DEFAULT_GATEWAY})")
+    report.add_argument("--ledger", help="read this ledger file instead of the configuration's")
+    report.add_argument("--json", action="store_true", help="print the rows as JSON")
     return parser
 
 
@@ -366,5 +457,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.command == "memory":
         args.json = getattr(args, "json", False)
         return _memory(args)
+    if args.command == "gateway":
+        return _gateway_serve(args) if args.gateway_command == "serve" else _gateway_report(args)
     parser.print_help()
     return 2
