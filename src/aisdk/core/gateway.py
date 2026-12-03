@@ -1,0 +1,313 @@
+"""The gateway's decisions, with no network and no files: which route a model takes, how a request body is changed on its way
+upstream, where cache marks go, what an answer says about its host, tokens and cost, whether the budget is spent, and a summary of
+the ledger. The server in ``aisdk.gateway`` does the I/O around these.
+
+Two wire formats are changed: Anthropic's Messages (``/v1/messages``, what Claude Code speaks) and OpenAI's Chat Completions
+(``/v1/chat/completions``, what opencode and most tools speak). Others, such as OpenAI's Responses (``/v1/responses``), go through
+unchanged and are only read for their usage.
+"""
+import json
+from dataclasses import dataclass, field
+from typing import Any, Iterable, Literal, Mapping, Optional
+
+from aisdk.contract.gateway import GatewayCacheConfig, GatewayCall, GatewayRoute
+from aisdk.core.cache.capabilities import CacheRules
+
+Wire = Literal["anthropic", "openai", "responses", "other"]
+SESSION_HEADERS = ("x-aisdk-session", "x-session-id", "x-claude-code-session-id")
+_UNMARKABLE = {"thinking", "redacted_thinking"}
+
+
+def wire_of(path: str) -> Wire:
+    bare = path.split("?", 1)[0].rstrip("/")
+    if bare.endswith("/v1/messages"):
+        return "anthropic"
+    if bare.endswith("/v1/chat/completions"):
+        return "openai"
+    if bare.endswith("/v1/responses"):
+        return "responses"
+    return "other"
+
+
+def route_for(model: Optional[str], routes: Iterable[GatewayRoute]) -> Optional[GatewayRoute]:
+    """The first route whose ``match`` is in the model name (case ignored)."""
+    if not model:
+        return None
+    lowered = model.lower()
+    return next((r for r in routes if r.match.lower() in lowered), None)
+
+
+def provider_object(route: GatewayRoute, existing: Optional[Mapping[str, Any]] = None) -> dict:
+    """OpenRouter's ``provider`` preferences for a route: try the hosts in order and, unless the route allows fallbacks, use no
+    other host."""
+    out = {**(existing or {}), "order": list(route.hosts), "allow_fallbacks": route.fallbacks}
+    if not route.fallbacks:
+        out["only"] = list(route.hosts)
+    return out
+
+
+def session_of(body: Mapping[str, Any], headers: Mapping[str, str]) -> Optional[str]:
+    """A name for the conversation a call belongs to: a session header if the harness sends one, else the request's own user
+    field (Anthropic ``metadata.user_id``, OpenAI ``user``)."""
+    lowered = {k.lower(): v for k, v in headers.items()}
+    for name in SESSION_HEADERS:
+        if lowered.get(name):
+            return str(lowered[name])[:200]
+    metadata = body.get("metadata")
+    user = (metadata.get("user_id") if isinstance(metadata, Mapping) else None) or body.get("user")
+    return str(user)[:200] if user else None
+
+
+# ---------------------------------------------------------------- cache marks
+
+
+def has_marks(body: Mapping[str, Any]) -> bool:
+    """Whether the request already carries a cache mark anywhere."""
+    return '"cache_control"' in json.dumps(body, ensure_ascii=False)
+
+
+def _mark(ttl: Optional[str]) -> dict:
+    return {"type": "ephemeral", **({"ttl": ttl} if ttl else {})}
+
+
+def _mark_content(content: Any, mark: dict) -> tuple[Any, bool]:
+    """The content with its last markable block marked; a string becomes one text block."""
+    if isinstance(content, str):
+        return ([{"type": "text", "text": content, "cache_control": mark}], True) if content else (content, False)
+    if isinstance(content, list):
+        for index in range(len(content) - 1, -1, -1):
+            block = content[index]
+            if isinstance(block, Mapping) and block.get("type") not in _UNMARKABLE:
+                if block.get("type") == "text" and not block.get("text"):
+                    continue
+                return [*content[:index], {**block, "cache_control": mark}, *content[index + 1:]], True
+    return content, False
+
+
+def add_marks(body: Mapping[str, Any], wire: Wire, most: int, ttl: Optional[str] = None) -> tuple[dict, int]:
+    """Mark the end of the system prompt and of the last two messages, up to ``most`` marks: the next call's prefix then ends
+    on a mark this call wrote."""
+    out, added, mark = dict(body), 0, _mark(ttl)
+    messages = list(body.get("messages") or [])
+    if wire == "anthropic" and body.get("system") and added < most:
+        out["system"], done = _mark_content(body["system"], mark)
+        added += done
+    if wire == "openai":
+        for index, message in enumerate(messages):
+            if isinstance(message, Mapping) and message.get("role") in ("system", "developer") and added < most:
+                content, done = _mark_content(message.get("content"), mark)
+                if done:
+                    messages[index], added = {**message, "content": content}, added + 1
+                break
+    for index in range(len(messages) - 1, max(len(messages) - 3, -1), -1):
+        message = messages[index]
+        if added >= most or not isinstance(message, Mapping) or message.get("role") in ("system", "developer"):
+            continue
+        content, done = _mark_content(message.get("content"), mark)
+        if done:
+            messages[index], added = {**message, "content": content}, added + 1
+    if messages:
+        out["messages"] = messages
+    return out, added
+
+
+def rewrite(body: Mapping[str, Any], wire: Wire, route: Optional[GatewayRoute], cache: GatewayCacheConfig, rules: CacheRules,
+            session: Optional[str] = None) -> tuple[dict, int]:
+    """The body to send upstream and how many cache marks were added. Only Anthropic and OpenAI Chat bodies change: the route's
+    hosts, the cache key when asked, and marks when the model's family needs them and the request has none."""
+    if wire not in ("anthropic", "openai"):
+        return dict(body), 0
+    out = dict(body)
+    if route is not None:
+        out["provider"] = provider_object(route, body.get("provider") if isinstance(body.get("provider"), Mapping) else None)
+    if cache.key and session:
+        out["prompt_cache_key"] = session
+    added = 0
+    model = body.get("model")
+    if cache.marks == "auto" and isinstance(model, str) and not has_marks(body):
+        rule = rules.for_model(f"openrouter/{model}")
+        if rule is not None and rule.kind == "breakpoints":
+            ttl = "1h" if cache.ttl == "1h" and "1h" in rule.ttls else None
+            out, added = add_marks(out, wire, rule.max_breakpoints, ttl)
+    return out, added
+
+
+# ---------------------------------------------------------------- reading answers
+
+
+@dataclass
+class Observed:
+    """What an answer said about itself. ``input_tokens`` is the whole prompt; the cache counts are parts of it."""
+
+    host: Optional[str] = None
+    model: Optional[str] = None
+    input_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: Optional[float] = None
+
+    def take_anthropic_usage(self, usage: Mapping[str, Any]) -> None:
+        fresh = int(usage.get("input_tokens") or 0)
+        self.cache_read_tokens = int(usage.get("cache_read_input_tokens") or 0)
+        self.cache_write_tokens = int(usage.get("cache_creation_input_tokens") or 0)
+        self.input_tokens = fresh + self.cache_read_tokens + self.cache_write_tokens
+        self.output_tokens = int(usage.get("output_tokens") or 0)
+        self._take_cost(usage)
+
+    def take_openai_usage(self, usage: Mapping[str, Any]) -> None:
+        details = usage.get("prompt_tokens_details") or usage.get("input_tokens_details") or {}
+        self.input_tokens = int(usage.get("prompt_tokens") or usage.get("input_tokens") or 0)
+        self.cache_read_tokens = int(details.get("cached_tokens") or 0)
+        self.cache_write_tokens = int(details.get("cache_write_tokens") or 0)
+        self.output_tokens = int(usage.get("completion_tokens") or usage.get("output_tokens") or 0)
+        self._take_cost(usage)
+
+    def _take_cost(self, usage: Mapping[str, Any]) -> None:
+        if usage.get("cost") is not None:
+            self.cost_usd = float(usage["cost"])
+
+
+@dataclass
+class AnswerReader:
+    """Reads an answer as it passes: line by line for a stream, whole for a body."""
+
+    wire: Wire
+    seen: Observed = field(default_factory=Observed)
+
+    def line(self, raw: bytes) -> None:
+        text = raw.decode("utf-8", "replace").strip()
+        if not text.startswith("data:"):
+            return
+        payload = text[5:].strip()
+        if not payload or payload == "[DONE]":
+            return
+        try:
+            event = json.loads(payload)
+        except json.JSONDecodeError:
+            return
+        if isinstance(event, dict):
+            self._event(event)
+
+    def body(self, raw: bytes) -> None:
+        try:
+            data = json.loads(raw)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return
+        if not isinstance(data, dict):
+            return
+        self.seen.host = data.get("provider") or self.seen.host
+        self.seen.model = data.get("model") or self.seen.model
+        usage = data.get("usage")
+        if isinstance(usage, Mapping):
+            (self.seen.take_anthropic_usage if self.wire == "anthropic" else self.seen.take_openai_usage)(usage)
+
+    def _event(self, event: dict) -> None:
+        seen = self.seen
+        if self.wire == "anthropic":
+            if event.get("type") == "message_start":
+                message = event.get("message") or {}
+                seen.host = message.get("provider") or seen.host
+                seen.model = message.get("model") or seen.model
+            elif event.get("type") == "message_delta" and isinstance(event.get("usage"), Mapping):
+                seen.take_anthropic_usage(event["usage"])
+            return
+        inner = event.get("response") if isinstance(event.get("response"), Mapping) else event  # Responses wraps the answer
+        seen.host = inner.get("provider") or event.get("provider") or seen.host
+        seen.model = inner.get("model") or seen.model
+        if isinstance(inner.get("usage"), Mapping):
+            seen.take_openai_usage(inner["usage"])
+
+
+# ---------------------------------------------------------------- budget, hosts, ledger
+
+
+def spent(calls: Iterable[GatewayCall]) -> float:
+    return sum(c.cost_usd or 0.0 for c in calls)
+
+
+def over_budget(spent_usd: float, max_usd: Optional[float]) -> bool:
+    return max_usd is not None and spent_usd >= max_usd
+
+
+BUDGET_STATUS = 402  # not 429 or 5xx, which harnesses retry: the run should stop and say why
+
+
+def refusal(wire: Wire, spent_usd: float, max_usd: float) -> tuple[int, bytes]:
+    """The error a harness shows when the budget is spent, in the format of its own API."""
+    message = (f"aisdk gateway: the budget of ${max_usd:.2f} is spent (${spent_usd:.4f} so far); raise max_usd in the gateway "
+               "configuration or start a new ledger")
+    if wire == "anthropic":
+        body = {"type": "error", "error": {"type": "budget_exceeded", "message": message}}
+    else:
+        body = {"error": {"message": message, "type": "budget_exceeded", "code": "budget_exceeded"}}
+    return BUDGET_STATUS, json.dumps(body).encode()
+
+
+class HostTracker:
+    """The host that last answered each conversation (by session, else by model), to see a change of host: the prompt cache
+    lives on one host, so a change usually means the call paid full price."""
+
+    def __init__(self) -> None:
+        self._last: dict[str, str] = {}
+
+    def see(self, key: Optional[str], host: Optional[str]) -> Optional[str]:
+        """Record ``host`` for ``key``; return the host before it (None when this is the first)."""
+        if not key or not host:
+            return None
+        before = self._last.get(key)
+        self._last[key] = host
+        return before
+
+
+@dataclass
+class Row:
+    model: str
+    host: str
+    calls: int = 0
+    input_tokens: int = 0
+    cache_read_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0.0
+    unpriced: int = 0
+    host_changes: int = 0
+    refused: int = 0
+    errors: int = 0
+
+    @property
+    def hit_rate(self) -> Optional[float]:
+        return self.cache_read_tokens / self.input_tokens if self.input_tokens else None
+
+
+def summarize(calls: Iterable[GatewayCall]) -> list[Row]:
+    """One row per model and host, most expensive first."""
+    rows: dict[tuple[str, str], Row] = {}
+    for call in calls:
+        key = (call.model or "?", call.host or ("refused" if call.refused else "?"))
+        row = rows.setdefault(key, Row(*key))
+        row.calls += 1
+        row.input_tokens += call.input_tokens
+        row.cache_read_tokens += call.cache_read_tokens
+        row.output_tokens += call.output_tokens
+        if call.cost_usd is None:
+            row.unpriced += not call.refused and call.status < 400
+        else:
+            row.cost_usd += call.cost_usd
+        row.host_changes += call.host_changed
+        row.refused += call.refused is not None
+        row.errors += call.status >= 400 and call.refused is None
+    return sorted(rows.values(), key=lambda r: (-r.cost_usd, r.model, r.host))
+
+
+def read_ledger(lines: Iterable[str]) -> list[GatewayCall]:
+    """The calls of a ledger's lines; a line that does not parse (a write cut short) is skipped."""
+    calls = []
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            calls.append(GatewayCall.model_validate_json(line))
+        except ValueError:
+            continue
+    return calls
