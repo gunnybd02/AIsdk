@@ -13,7 +13,7 @@ Việc nào thuộc nền tảng thì AIsdk không làm.
 
 ## Trạng thái
 
-**Lát 1 đến 7 (bản `0.1.0.dev0`, chưa ổn định).** Viết bằng Python từ 3.11.
+**Lát 1 đến 8 (bản `0.1.0.dev0`, chưa ổn định).** Viết bằng Python từ 3.11.
 
 - **Lát 1, lõi chạy agent:** vòng lặp có ngân sách, huỷ và công cụ; hook trước và sau mỗi lời gọi; thử lại, hết giờ và chuỗi
   model dự phòng; chính sách prompt cache theo từng hãng và chuẩn hoá token, chi phí; adapter Anthropic; vết
@@ -39,16 +39,20 @@ Việc nào thuộc nền tảng thì AIsdk không làm.
   thay vì giả làm `completed`; `on_max_tokens = "continue"` tự nhờ model viết tiếp (tối đa `max_continuations` lần); lời gọi công cụ
   bị cắt dở không bao giờ chạy. Mã sửa do DeepSeek viết qua chính AIsdk, chấm bằng 17 test nghiệm thu nó không thấy (4 lần làm,
   $0,0715, một lần đạt trọn; xem ADR 0007).
+- **Lát 8, cache theo họ model:** luật cache chọn theo họ model trước (Claude, Gemini, Qwen cần dấu, dù gọi qua nhà cung cấp nào), rồi
+  mới theo nhà cung cấp; adapter kiểu OpenAI gửi `cache_control` trên phần nội dung được đánh dấu, nên Claude qua OpenRouter giờ cache
+  được (lượt hai rẻ hơn khoảng 10 lần); gửi `prompt_cache_key` cho OpenAI và OpenRouter để giữ các lượt trên một host; sự kiện
+  `ServedByChanged` khi host đổi. Thêm giấy phép Apache-2.0, trần `pydantic<3` và một job CI chạy với pydantic mới nhất (xem ADR 0008).
 
 Phủ các bài toán 1, 2, 5, 6, 7, 8, 9, 10, 12, 13, 16, 17, 18, 19, 21, 22, 23, 27 và 28; làm một phần bài 24 và 25 (đánh dấu không tin cậy và che bí mật bằng mẫu, chưa có kiểm tra đầu vào bằng model), và bài
 29 (có model giả, chưa ghi và phát lại). Chưa có hộp cát, nhiều agent và A2A.
 
 Đã chạy thật với một model qua OpenRouter và với một server MCP của bên thứ ba (các ca trong `tests/live`, chỉ chạy khi
-`AISDK_LIVE=1`). Chưa thử với API Anthropic thật; các test còn lại dùng phản hồi dựng sẵn và một máy chủ MCP giả chạy thật qua stdio. Chưa có tệp LICENSE (dự kiến Apache-2.0). Các quyết định thiết kế nằm trong
+`AISDK_LIVE=1`). Chưa thử với API Anthropic thật; các test còn lại dùng phản hồi dựng sẵn và một máy chủ MCP giả chạy thật qua stdio. Giấy phép Apache-2.0 ([LICENSE.txt](LICENSE.txt)). Các quyết định thiết kế nằm trong
 [ADR 0001](docs/adr/0001-kien-truc.md), [ADR 0002](docs/adr/0002-chinh-sach-duyet-mcp.md),
 [ADR 0003](docs/adr/0003-phien-nen-bo-nho.md), [ADR 0004](docs/adr/0004-chay-ben.md),
-[ADR 0005](docs/adr/0005-openrouter-chay-that.md), [ADR 0006](docs/adr/0006-mcp-that-skills-that-chi-phi.md) và
-[ADR 0007](docs/adr/0007-max-tokens-deepseek.md).
+[ADR 0005](docs/adr/0005-openrouter-chay-that.md), [ADR 0006](docs/adr/0006-mcp-that-skills-that-chi-phi.md),
+[ADR 0007](docs/adr/0007-max-tokens-deepseek.md) và [ADR 0008](docs/adr/0008-cache-theo-ho-model.md).
 
 ## Bắt đầu nhanh
 
@@ -152,7 +156,12 @@ model = "openrouter/deepseek/deepseek-v4.1-flash-1017"
 only = ["sail-research/fp4/us"]       # ghim host: prompt cache nằm trên từng host, nhảy host là mất cache
 allow_fallbacks = false
 reasoning = true                      # reasoning_details được giữ và gửi lại nguyên vẹn ở lượt sau
+# prompt_cache_key = true             # mặc định với openai và openrouter: gửi mã phiên làm khoá, OpenRouter giữ các lượt trên một host
 ```
+
+Không ghim host thì khoá cache thường đủ giữ các lượt trên một host; khi host vẫn đổi, lần chạy phát sự kiện `ServedByChanged`
+(lượt đó gần như chắc chắn mất cache). Claude, Gemini và Qwen qua OpenRouter được đánh dấu cache tự động theo
+[`rules.json`](src/aisdk/core/cache/rules.json); số đo thật trong ADR 0008.
 
 ```bash
 AISDK_LIVE=1 python -m pytest tests/live -q       # chạy thật, tốn một ít tiền; mặc định bị bỏ qua
@@ -192,6 +201,7 @@ AISDK_LIVE=1 python -m pytest tests/live/test_agent_loop_search_live.py -q -s   
 - [ADR 0005: adapter OpenRouter và lần chạy thật đầu tiên](docs/adr/0005-openrouter-chay-that.md): ghim host, reasoning_details quay vòng, kết quả chạy thật gồm số liệu cache theo host.
 - [ADR 0006: MCP thật, skills thật và chi phí của một việc tìm hiểu mã](docs/adr/0006-mcp-that-skills-that-chi-phi.md): hai server, hai skill, bảng chi phí chín lần chạy có và không skill, và những gì lần chạy thật làm lộ ra.
 - [ADR 0007: câu trả lời bị cắt ở max_tokens, và để DeepSeek tự sửa](docs/adr/0007-max-tokens-deepseek.md): `truncated` và `continue`, thí nghiệm bốn lần DeepSeek làm, thử thật; [bảng thí nghiệm và bản vá](docs/experiments/deepseek-max-tokens.md), [đặc tả](docs/specs/max-tokens.md).
+- [ADR 0008: prompt cache theo họ model, khoá cache và cảnh báo đổi host](docs/adr/0008-cache-theo-ho-model.md): ba trục (kiểu API, họ model, host), bảng luật, dấu `cache_control` qua OpenRouter, `prompt_cache_key`, `ServedByChanged`, số đo thật.
 - [Ví dụ](examples/hello.py), [chính sách và duyệt](examples/policy.py), [phiên và bộ nhớ](examples/session.py), [chạy bền](examples/durable.py), [OpenRouter](examples/openrouter.py), [skills thật](examples/skills/search-codebase/SKILL.md) và [cấu hình mẫu](examples/aisdk.toml).
 - [Phân tích mã nguồn mở cho AIsdk](docs/phan-tich-ma-nguon-mo.md): các SDK agent và thư viện hiện có, ma trận phủ 33 bài toán, khuyến nghị.
 - [Plugin và prompt cache trong các harness](docs/harness-plugin-va-prompt-cache.md): Codex CLI, opencode, DeepSeek Harness và các harness khác lưu, quản lý plugin và tối ưu prompt cache ra sao.
