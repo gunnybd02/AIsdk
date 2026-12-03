@@ -1,0 +1,23 @@
+# The AIsdk gateway: run `aisdk gateway serve --config examples/gateway.toml`, then point a harness at it:
+#   Claude Code:                      ANTHROPIC_BASE_URL=http://127.0.0.1:8787
+#   opencode and OpenAI-style tools:  base URL http://127.0.0.1:8787/v1
+# `aisdk gateway report --config examples/gateway.toml` sums up what the calls really cost.
+
+listen = "127.0.0.1:8787"                      # this machine only; another address needs allow_remote = true
+upstream = "https://openrouter.ai/api"
+key_env = ["OPENROUTER_API_KEY", "OPENROUTERKEY1"]  # the key is read from these variables, never written here
+ledger = ".aisdk/gateway.jsonl"                # one JSON line per call: host, tokens, cache, real cost
+max_usd = 5.0                                  # once the ledger reaches this, calls are refused (status 402)
+
+[cache]
+marks = "auto"                                 # add cache marks for Claude, Gemini, Qwen when the harness sends none
+key = false                                    # a cache key per session did not keep calls on one host in our runs
+
+[[routes]]                                     # DeepSeek: a host with fp8, then the cheapest, and no other host
+match = "deepseek/"
+hosts = ["deepinfra/fp8", "sail-research/fp4/us"]
+
+[[routes]]                                     # Claude: Anthropic first, other hosts only if it fails
+match = "claude"
+hosts = ["anthropic"]
+fallbacks = true
