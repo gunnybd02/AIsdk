@@ -228,6 +228,8 @@ class Result:
     repo_unchanged: bool
     tools_used: dict
     summary: str
+    stop_reasons: dict = None  # how many answers ended each way (end_turn, tool_use, max_tokens...): a cut answer shows here
+    last_stop_reason: str = ""  # why the last answer ended; "max_tokens" means it was cut
 
 
 def agent_config(root: Path, host: str, model: str = MODEL, max_steps: int = 60) -> Any:
@@ -263,7 +265,9 @@ def attempt(number: int, host: str, base: Path, *, model: str = MODEL, providers
         acceptance_passed=graded.acceptance_passed, acceptance_total=graded.acceptance_total, suite_passed=graded.suite_passed,
         suite_failed=graded.suite_failed, suite_errors=graded.suite_errors, files_changed=graded.files_changed,
         lines_added=graded.lines_added, lines_removed=graded.lines_removed, repo_unchanged=before == tree_hash(REPO),
-        tools_used=dict(sorted(report.tool_counts.items())), summary=run.text.strip()[:400])
+        tools_used=dict(sorted(report.tool_counts.items())), summary=run.text.strip()[:400],
+        stop_reasons={r: sum(1 for s in report.steps if s.stop_reason == r) for r in sorted({s.stop_reason for s in report.steps})},
+        last_stop_reason=report.steps[-1].stop_reason if report.steps else "")
     return result, patch
 
 

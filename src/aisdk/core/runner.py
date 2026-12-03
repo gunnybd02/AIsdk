@@ -13,7 +13,7 @@ from aisdk.contract.config import Budget
 from aisdk.contract.durable import PendingApproval, RunCheckpoint
 from aisdk.contract.errors import ConfigError, ServerError, ToolError
 from aisdk.contract.events import (
-    AnswerTruncated, BudgetExceeded, Event, ModelRequested, ModelResponded, RunFinished, RunPaused, RunResult,
+    AnswerTruncated, BudgetExceeded, Event, ServedByChanged, ModelRequested, ModelResponded, RunFinished, RunPaused, RunResult,
     RunResumed, RunStarted, TextDelta, ToolCallDelta, ToolRequested, ToolReturned,
 )
 from aisdk.contract.messages import Message, TextPart, ToolCallPart, ToolResultPart
@@ -269,6 +269,8 @@ class Runner:
             journal.snapshot = state
             await journal.save()
         cut: Optional[tuple[int, int]] = None  # the step and the output tokens of an answer cut at max_tokens
+        # the host of the latest answer, from the conversation so far (a loaded session or a resumed run counts too)
+        host = next((m.extra["served_by"] for m in reversed(state.messages) if m.role == "assistant" and m.extra.get("served_by")), None)
         while True:
             holder.state = state
             effect = effects[0]
@@ -307,6 +309,11 @@ class Runner:
                     response: ModelResponse = outcome.value
                     yield publish(ModelResponded(step=effect.step, model=response.model,
                                                  stop_reason=response.stop_reason, usage=response.usage))
+                    served = response.extra.get("served_by")
+                    if isinstance(served, str) and served:
+                        if host is not None and served != host:  # another host: the cache of the last one is not here
+                            yield publish(ServedByChanged(step=effect.step, before=host, after=served))
+                        host = served
                     inp = ModelReturned(response=response, now=self._clock.now())
                     if response.stop_reason == "max_tokens":
                         cut = (effect.step, response.usage.output_tokens)

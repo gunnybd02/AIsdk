@@ -69,6 +69,16 @@ class ModelResponded(EventBase):
     usage: Usage
 
 
+class ServedByChanged(EventBase):
+    """The host that answered is not the one that answered before (OpenRouter routes a model between hosts). A prompt cache
+    lives on one host, so this call most likely paid full price for what the cache held. ``step`` is the model call that moved."""
+
+    type: Literal["served_by_changed"] = "served_by_changed"
+    step: int
+    before: str
+    after: str
+
+
 class AnswerTruncated(EventBase):
     """An answer stopped at ``max_tokens``, so it may end in the middle. ``step`` is the model call that was cut and
     ``continuing`` says whether the agent asks the model to go on."""
@@ -217,8 +227,8 @@ class RunFinished(EventBase):
 
 Event = Annotated[
     Union[
-        RunStarted, ModelRequested, TextDelta, ToolCallDelta, ModelResponded, AnswerTruncated, Retrying, ModelFallback,
-        ToolRequested, ToolReturned, BudgetExceeded, RunFinished, PolicyDecided, ApprovalRequested, ApprovalDecided,
+        RunStarted, ModelRequested, TextDelta, ToolCallDelta, ModelResponded, AnswerTruncated, ServedByChanged, Retrying,
+        ModelFallback, ToolRequested, ToolReturned, BudgetExceeded, RunFinished, PolicyDecided, ApprovalRequested, ApprovalDecided,
         SessionLoaded, ContextCompacted, MemoryRecalled, RunResumed, RunPaused,
     ],
     Field(discriminator="type"),

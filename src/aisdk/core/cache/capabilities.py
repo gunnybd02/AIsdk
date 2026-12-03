@@ -1,4 +1,9 @@
-"""What each provider can do about prompt caching, read from a data file."""
+"""What each model and provider can do about prompt caching, read from a data file.
+
+How a prompt is cached depends on the MODEL (Claude needs marks, most others are cached by the host on their own), not on the
+shape of the API that carries the request: Claude through OpenRouter's OpenAI-style API still needs marks. So a rule is looked
+up by the model's family first, and by the provider (the first part of the model string) only when no family matches.
+"""
 import json
 from dataclasses import dataclass
 from importlib import resources
@@ -22,32 +27,64 @@ class ProviderCache:
 
 
 @dataclass(frozen=True)
+class Family:
+    """A rule for every model whose own name contains ``match`` (case ignored), through the providers in ``via`` (all when empty)."""
+
+    match: str
+    rule: ProviderCache
+    via: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class CacheRules:
-    """The caching rules of every provider that is listed."""
+    """The caching rules: by model family first, then by provider."""
 
     providers: Mapping[str, ProviderCache]
+    families: tuple[Family, ...] = ()
 
     def for_model(self, model: str) -> Optional[ProviderCache]:
-        """The rule of the provider in a ``provider/name`` string, or None when the provider is not listed."""
-        return self.providers.get(split_model(model)[0])
+        """The rule for a ``provider/name`` model string: the first family whose word is in the name (and whose ``via``
+        allows the provider), else the provider's rule, else None."""
+        provider, name = split_model(model)
+        lowered = name.lower()
+        for family in self.families:
+            if family.match in lowered and (not family.via or provider in family.via):
+                return family.rule
+        return self.providers.get(provider)
+
+
+def _rule(what: str, rule: Any) -> ProviderCache:
+    if not isinstance(rule, Mapping) or rule.get("kind") not in _KINDS:
+        raise ConfigError(f"cache rules: {what} needs a 'kind' of {', '.join(_KINDS)}")
+    maximum = rule.get("max_breakpoints", 0)
+    if not isinstance(maximum, int) or isinstance(maximum, bool) or maximum < 0:
+        raise ConfigError(f"cache rules: {what} has a bad 'max_breakpoints'")
+    if rule["kind"] == "breakpoints" and maximum < 1:
+        raise ConfigError(f"cache rules: {what} caches by breakpoints and needs 'max_breakpoints' of 1 or more")
+    return ProviderCache(kind=rule["kind"], max_breakpoints=maximum, ttls=tuple(rule.get("ttls", ())))
 
 
 def rules_from_dict(data: Mapping[str, Any]) -> CacheRules:
-    """Build rules from the shape of ``rules.json``; a wrong shape raises ``ConfigError`` that says where."""
+    """Build rules from the shape of ``rules.json``; a wrong shape raises ``ConfigError`` that says where.
+
+    ``families`` is optional, so a rules file written before families existed still reads the same."""
     providers = data.get("providers")
     if not isinstance(providers, Mapping):
         raise ConfigError("cache rules: 'providers' must be an object")
-    parsed: dict[str, ProviderCache] = {}
-    for name, rule in providers.items():
-        if not isinstance(rule, Mapping) or rule.get("kind") not in _KINDS:
-            raise ConfigError(f"cache rules: provider {name!r} needs a 'kind' of {', '.join(_KINDS)}")
-        maximum = rule.get("max_breakpoints", 0)
-        if not isinstance(maximum, int) or isinstance(maximum, bool) or maximum < 0:
-            raise ConfigError(f"cache rules: provider {name!r} has a bad 'max_breakpoints'")
-        if rule["kind"] == "breakpoints" and maximum < 1:
-            raise ConfigError(f"cache rules: provider {name!r} caches by breakpoints and needs 'max_breakpoints' of 1 or more")
-        parsed[name] = ProviderCache(kind=rule["kind"], max_breakpoints=maximum, ttls=tuple(rule.get("ttls", ())))
-    return CacheRules(providers=parsed)
+    parsed = {name: _rule(f"provider {name!r}", rule) for name, rule in providers.items()}
+    raw_families = data.get("families", [])
+    if not isinstance(raw_families, list):
+        raise ConfigError("cache rules: 'families' must be a list")
+    families = []
+    for index, family in enumerate(raw_families):
+        match = family.get("match") if isinstance(family, Mapping) else None
+        if not isinstance(match, str) or not match.strip():
+            raise ConfigError(f"cache rules: family {index + 1} needs a 'match' word")
+        via = family.get("via", [])
+        if not isinstance(via, list) or not all(isinstance(v, str) for v in via):
+            raise ConfigError(f"cache rules: family {match!r} has a bad 'via'")
+        families.append(Family(match=match.strip().lower(), rule=_rule(f"family {match!r}", family), via=tuple(via)))
+    return CacheRules(providers=parsed, families=tuple(families))
 
 
 def load_rules(path: Optional[Union[str, Path]] = None) -> CacheRules:

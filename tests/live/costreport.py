@@ -23,6 +23,7 @@ class Step:
     cost_usd: Optional[float]
     tools: tuple[str, ...]
     host: str
+    stop_reason: str = ""  # why the answer ended: end_turn, tool_use, max_tokens or other
 
 
 @dataclass(frozen=True)
@@ -61,10 +62,11 @@ class Report:
         return sum(c.valid for c in self.citations) / len(self.citations) if self.citations else None
 
     def render(self, title: str) -> str:
-        rows = [f"== {title} ==", f"{'step':>4} {'in':>7} {'out':>6} {'cached':>7} {'cost $':>9}  {'host':<14} tools"]
+        rows = [f"== {title} ==", f"{'step':>4} {'in':>7} {'out':>6} {'cached':>7} {'cost $':>9}  {'stop':<10} {'host':<14} tools"]
         for s in self.steps:
             cost = "n/a" if s.cost_usd is None else f"{s.cost_usd:.6f}"
-            rows.append(f"{s.number:>4} {s.input_tokens:>7} {s.output_tokens:>6} {s.cache_read_tokens:>7} {cost:>9}  {s.host:<14} {', '.join(s.tools) or '-'}")
+            rows.append(f"{s.number:>4} {s.input_tokens:>7} {s.output_tokens:>6} {s.cache_read_tokens:>7} {cost:>9}  "
+                        f"{s.stop_reason:<10} {s.host:<14} {', '.join(s.tools) or '-'}")
         total = "n/a" if self.cost_usd is None else f"{self.cost_usd:.6f}"
         rate = "n/a" if self.cache_hit_rate is None else f"{self.cache_hit_rate:.0%}"
         accuracy = "no citations" if self.citation_accuracy is None else \
@@ -125,7 +127,7 @@ def summarize(result: RunResult, repo: Path) -> Report:
             usage = event.usage
             current_tools: list[str] = []
             current = dict(number=event.step, input_tokens=usage.input_tokens, output_tokens=usage.output_tokens,
-                           cache_read_tokens=usage.cache_read_tokens, cost_usd=usage.cost_usd,
+                           cache_read_tokens=usage.cache_read_tokens, cost_usd=usage.cost_usd, stop_reason=event.stop_reason,
                            host=hosts[len(report.steps)] if len(report.steps) < len(hosts) else "?")
         elif isinstance(event, ToolRequested):
             current_tools.append(event.name)  # type: ignore[possibly-undefined]
