@@ -73,7 +73,7 @@ def test_the_adr_names_the_three_axes_the_documented_facts_and_its_limits():
 
 def test_the_readme_names_slice_8_the_adr_the_license_and_the_new_pieces():
     text = README.read_text(encoding="utf-8")
-    for needle in ("Lát 1 đến 8", "Lát 8, cache theo họ model", "0008-cache-theo-ho-model.md", "LICENSE.txt", "ServedByChanged",
+    for needle in ("Lát 8, cache theo họ model", "0008-cache-theo-ho-model.md", "LICENSE.txt", "ServedByChanged",
                    "prompt_cache_key", "pydantic<3"):
         assert needle in text, needle
     assert "Chưa có tệp LICENSE" not in text

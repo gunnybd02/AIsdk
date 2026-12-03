@@ -13,7 +13,7 @@ Việc nào thuộc nền tảng thì AIsdk không làm.
 
 ## Trạng thái
 
-**Lát 1 đến 8 (bản `0.1.0.dev0`, chưa ổn định).** Viết bằng Python từ 3.11.
+**Lát 1 đến 9 (bản `0.1.0.dev0`, chưa ổn định).** Viết bằng Python từ 3.11.
 
 - **Lát 1, lõi chạy agent:** vòng lặp có ngân sách, huỷ và công cụ; hook trước và sau mỗi lời gọi; thử lại, hết giờ và chuỗi
   model dự phòng; chính sách prompt cache theo từng hãng và chuẩn hoá token, chi phí; adapter Anthropic; vết
@@ -43,6 +43,9 @@ Việc nào thuộc nền tảng thì AIsdk không làm.
   mới theo nhà cung cấp; adapter kiểu OpenAI gửi `cache_control` trên phần nội dung được đánh dấu, nên Claude qua OpenRouter giờ cache
   được (lượt hai rẻ hơn khoảng 10 lần); gửi `prompt_cache_key` cho OpenAI và OpenRouter để giữ các lượt trên một host; sự kiện
   `ServedByChanged` khi host đổi. Thêm giấy phép Apache-2.0, trần `pydantic<3` và một job CI chạy với pydantic mới nhất (xem ADR 0008).
+- **Lát 9, gateway cho mọi harness:** `aisdk gateway serve` chạy một gateway cục bộ mà Claude Code, opencode trỏ vào bằng base URL:
+  ghim host theo danh sách có thứ tự (hết mất cache, giá biết trước), tự thêm dấu cache cho Claude khi harness không đặt, ghi chi phí thật
+  của từng lời gọi vào sổ, dừng harness bằng lỗi 402 khi hết ngân sách; `aisdk gateway report` tổng sổ (xem ADR 0009).
 
 Phủ các bài toán 1, 2, 5, 6, 7, 8, 9, 10, 12, 13, 16, 17, 18, 19, 21, 22, 23, 27 và 28; làm một phần bài 24 và 25 (đánh dấu không tin cậy và che bí mật bằng mẫu, chưa có kiểm tra đầu vào bằng model), và bài
 29 (có model giả, chưa ghi và phát lại). Chưa có hộp cát, nhiều agent và A2A.
@@ -52,7 +55,8 @@ Phủ các bài toán 1, 2, 5, 6, 7, 8, 9, 10, 12, 13, 16, 17, 18, 19, 21, 22, 2
 [ADR 0001](docs/adr/0001-kien-truc.md), [ADR 0002](docs/adr/0002-chinh-sach-duyet-mcp.md),
 [ADR 0003](docs/adr/0003-phien-nen-bo-nho.md), [ADR 0004](docs/adr/0004-chay-ben.md),
 [ADR 0005](docs/adr/0005-openrouter-chay-that.md), [ADR 0006](docs/adr/0006-mcp-that-skills-that-chi-phi.md),
-[ADR 0007](docs/adr/0007-max-tokens-deepseek.md) và [ADR 0008](docs/adr/0008-cache-theo-ho-model.md).
+[ADR 0007](docs/adr/0007-max-tokens-deepseek.md), [ADR 0008](docs/adr/0008-cache-theo-ho-model.md) và
+[ADR 0009](docs/adr/0009-gateway.md).
 
 ## Bắt đầu nhanh
 
@@ -169,6 +173,34 @@ AISDK_LIVE=1 python -m pytest tests/live -q       # chạy thật, tốn một �
 
 Xem [`examples/openrouter.py`](examples/openrouter.py) (chạy offline) và các số chạy thật trong ADR 0005.
 
+Gateway cho harness không phải của mình (Claude Code, opencode…): ghim host, ghi chi phí thật, đặt trần
+([cấu hình mẫu](examples/gateway.toml), ADR 0009):
+
+```toml
+listen = "127.0.0.1:8787"                     # chỉ máy này
+max_usd = 5.0                                 # hết thì harness nhận lỗi 402 và dừng
+key_env = ["OPENROUTER_API_KEY"]              # khoá đọc từ biến môi trường, không bao giờ ghi ở đây
+
+[[routes]]
+match = "deepseek/"
+hosts = ["deepinfra/fp8", "sail-research/fp4/us"]   # thử theo thứ tự, không host nào khác
+```
+
+```bash
+aisdk gateway serve --config gateway.toml
+```
+
+```bash
+ANTHROPIC_BASE_URL=http://127.0.0.1:8787 ANTHROPIC_AUTH_TOKEN=gateway claude --model deepseek/deepseek-v4.1-flash-1017
+```
+
+```bash
+aisdk gateway report --config gateway.toml   # chi phí, cache, host theo model
+```
+
+`ANTHROPIC_AUTH_TOKEN` chỉ cần có mặt: gateway thay nó bằng khoá thật đọc từ `key_env`. opencode và các công cụ kiểu OpenAI dùng base URL
+`http://127.0.0.1:8787/v1`.
+
 MCP thật và skills thật cho một agent chỉ đọc mã (cấu hình dùng được ngay, chạy từ gốc repo):
 
 ```toml
@@ -202,6 +234,7 @@ AISDK_LIVE=1 python -m pytest tests/live/test_agent_loop_search_live.py -q -s   
 - [ADR 0006: MCP thật, skills thật và chi phí của một việc tìm hiểu mã](docs/adr/0006-mcp-that-skills-that-chi-phi.md): hai server, hai skill, bảng chi phí chín lần chạy có và không skill, và những gì lần chạy thật làm lộ ra.
 - [ADR 0007: câu trả lời bị cắt ở max_tokens, và để DeepSeek tự sửa](docs/adr/0007-max-tokens-deepseek.md): `truncated` và `continue`, thí nghiệm bốn lần DeepSeek làm, thử thật; [bảng thí nghiệm và bản vá](docs/experiments/deepseek-max-tokens.md), [đặc tả](docs/specs/max-tokens.md).
 - [ADR 0008: prompt cache theo họ model, khoá cache và cảnh báo đổi host](docs/adr/0008-cache-theo-ho-model.md): ba trục (kiểu API, họ model, host), bảng luật, dấu `cache_control` qua OpenRouter, `prompt_cache_key`, `ServedByChanged`, số đo thật.
+- [ADR 0009: gateway cho mọi harness](docs/adr/0009-gateway.md): vì sao ghim host quan trọng hơn cache, chỗ của từng phần, route có thứ tự, dấu cache tự thêm, sổ và trần 402, kết quả chạy thật với Claude Code.
 - [Ví dụ](examples/hello.py), [chính sách và duyệt](examples/policy.py), [phiên và bộ nhớ](examples/session.py), [chạy bền](examples/durable.py), [OpenRouter](examples/openrouter.py), [skills thật](examples/skills/search-codebase/SKILL.md) và [cấu hình mẫu](examples/aisdk.toml).
 - [DeepSeek trong Claude Code làm lại 8 commit](docs/experiments/deepseek-claude-code.md): 9/9 lần đạt bằng test có sẵn, không hồi quy, cache trúng 94%, tổng $0,1448 (Claude Code tự báo $5,87); kém đi khi phải sửa phần lõi đan xen.
 - [Thí nghiệm proxy: ghim host và khoá cache](docs/experiments/deepseek-cache-proxy.md): ghim một host thì hết mất cache và rẻ hơn 44,9% (chỉ 11,8% nhờ cache, phần lớn còn lại nhờ đơn giá host); khoá cache một mình gần như không giúp; lượt đầu lạnh do system prompt của Claude Code đổi theo thư mục.

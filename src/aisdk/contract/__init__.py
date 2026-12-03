@@ -18,6 +18,7 @@ from aisdk.contract.events import (
     RunStarted, ResultStop, RunPaused, RunResumed, SessionLoaded, TextDelta, ToolCallDelta, ToolRequested, ToolReturned,
 )
 from aisdk.contract.durable import PendingApproval, RunCheckpoint, RunStatus
+from aisdk.contract.gateway import GatewayCacheConfig, GatewayCall, GatewayConfig, GatewayRoute
 from aisdk.contract.memory import MemoryItem, Session
 from aisdk.contract.messages import Frozen, Message, Part, TextPart, ToolCallPart, ToolResultPart
 from aisdk.contract.model import ModelRequest, ModelResponse, StopReason, StreamChunk, ToolSpec, split_model
@@ -32,7 +33,7 @@ __all__ = [
     "McpServerConfig", "PolicyConfig", "PolicyRule", "ToolSearchConfig", "ContextConfig", "InstructionsConfig",
     "MemoryConfig", "SessionConfig", "ContextCompacted", "MemoryRecalled", "SessionLoaded", "MemoryItem", "Session",
     "DurableConfig", "PendingApproval", "RunCheckpoint", "RunStatus", "RunPaused", "RunResumed", "ResultStop",
-    "AnswerTruncated", "ServedByChanged",
+    "AnswerTruncated", "ServedByChanged", "GatewayCacheConfig", "GatewayCall", "GatewayConfig", "GatewayRoute",
 ]
 
 _MODELS: tuple[type[BaseModel], ...] = (
@@ -42,7 +43,7 @@ _MODELS: tuple[type[BaseModel], ...] = (
     RunFinished, PolicyRule, PolicyConfig, McpServerConfig, ToolSearchConfig, PolicyDecided, ApprovalRequested,
     ApprovalDecided, SessionConfig, ContextConfig, MemoryConfig, InstructionsConfig, SessionLoaded, ContextCompacted,
     MemoryRecalled, MemoryItem, Session, DurableConfig, PendingApproval, RunCheckpoint, RunPaused, RunResumed,
-    ServedByChanged,
+    ServedByChanged, GatewayRoute, GatewayCacheConfig, GatewayConfig, GatewayCall,
 )
 
 
