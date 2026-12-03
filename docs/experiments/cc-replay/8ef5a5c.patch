@@ -1,0 +1,126 @@
+diff --git a/src/aisdk/config_loader.py b/src/aisdk/config_loader.py
+index d735c4d..63e5183 100644
+--- a/src/aisdk/config_loader.py
++++ b/src/aisdk/config_loader.py
+@@ -177,12 +177,19 @@ def _build(config: AgentConfig, providers: Sequence[ModelProvider], tools: Seque
+            run_store: Optional[RunStore] = None) -> Agent:
+     registry = registry or Registry()
+     given = {p.provider_id: p for p in providers}
++    used: list[str] = []
+     for model in (config.model, *config.fallback):
+         name = split_model(model)[0]
+         if not name:
+             raise ConfigError(f"the model {model!r} must be written provider/name")
++        if name not in used:
++            used.append(name)
++    for name in config.provider_options:
++        if name not in used:
++            raise ConfigError(f"provider_options names {name}, but no model of the configuration uses it")
++    for name in used:
+         if name not in given:
+-            given[name] = registry.create(name)
++            given[name] = registry.create(name, config.provider_options.get(name))
+     stack: list[Middleware] = list(middleware)
+     if config.context.strategy != "none":
+         summarizer = None
+diff --git a/src/aisdk/registry.py b/src/aisdk/registry.py
+index e5d0f5e..90f794a 100644
+--- a/src/aisdk/registry.py
++++ b/src/aisdk/registry.py
+@@ -6,17 +6,19 @@ under the entry point group ``aisdk.providers`` (the entry point is named after
+ takes no argument and returns a ``ModelProvider``).
+ """
+ from importlib import metadata
+-from typing import Any, AsyncIterator, Callable, Iterable, Mapping, Optional
++from typing import Any, AsyncIterator, Callable, Iterable, Mapping, Optional, Sequence
+ 
+ from aisdk.contract import ModelRequest, ModelResponse, StreamChunk, TextPart, Usage
+ from aisdk.contract.errors import ConfigError
+ from aisdk.ports.model import ModelProvider
+ 
+ ENTRY_POINT_GROUP = "aisdk.providers"
+-Factory = Callable[[], ModelProvider]
++Factory = Callable[..., ModelProvider]
+ 
+ 
+-def _anthropic() -> ModelProvider:
++def _anthropic(options: Optional[Mapping[str, Any]] = None) -> ModelProvider:
++    if options:
++        raise ConfigError("'anthropic' takes no options")
+     from aisdk.adapters.anthropic import AnthropicProvider
+ 
+     return AnthropicProvider()
+@@ -51,11 +53,43 @@ class EchoModel:
+         yield StreamChunk(type="done", response=response)
+ 
+ 
+-def _echo() -> ModelProvider:
++def _echo(options: Optional[Mapping[str, Any]] = None) -> ModelProvider:
++    if options:
++        raise ConfigError("'echo' takes no options")
+     return EchoModel()
+ 
+ 
+-BUILTIN: Mapping[str, Factory] = {"anthropic": _anthropic, "echo": _echo}
++_COMPAT_SETTINGS = ("base_url", "headers", "timeout_s")
++
++
++def _openai_compat(provider_id: str, label: str, base_url: str, api_key_env: Sequence[str],
++                   options: Optional[Mapping[str, Any]]) -> ModelProvider:
++    """A preset of an adapter that speaks Chat Completions. The adapter's own settings are taken out of the options;
++    what is left is the request options (``only``, ``reasoning``...), which the adapter checks."""
++    from aisdk.adapters.openai_compat import OpenAICompatProvider
++
++    settings = dict(options or {})
++    if "api_key" in settings:
++        raise ConfigError(f"the options for {label} may not hold an api_key: set {' or '.join(api_key_env)}")
++    kwargs = {key: settings.pop(key) for key in _COMPAT_SETTINGS if key in settings}
++    return OpenAICompatProvider(provider_id=provider_id, base_url=kwargs.pop("base_url", base_url),
++                                api_key_env=api_key_env, options=settings, **kwargs)
++
++
++def _openai(options: Optional[Mapping[str, Any]] = None) -> ModelProvider:
++    from aisdk.adapters.openai_compat import OPENAI_URL
++
++    return _openai_compat("openai", "OpenAI", OPENAI_URL, ("OPENAI_API_KEY",), options)
++
++
++def _openrouter(options: Optional[Mapping[str, Any]] = None) -> ModelProvider:
++    from aisdk.adapters.openai_compat import OPENROUTER_URL
++
++    return _openai_compat("openrouter", "OpenRouter", OPENROUTER_URL,
++                          ("OPENROUTER_API_KEY", "OPENROUTERKEY1"), options)
++
++
++BUILTIN: Mapping[str, Factory] = {"anthropic": _anthropic, "echo": _echo, "openai": _openai, "openrouter": _openrouter}
+ 
+ 
+ def _installed_entry_points() -> Iterable[Any]:
+@@ -82,9 +116,14 @@ class Registry:
+         """Every provider name that can be made, sorted."""
+         return sorted({*self._given, *BUILTIN, *self._discovered()})
+ 
+-    def create(self, name: str) -> ModelProvider:
+-        """Make the provider with this name; raise ``ConfigError`` that says what is available when there is none."""
++    def create(self, name: str, options: Optional[Mapping[str, Any]] = None) -> ModelProvider:
++        """Make the provider with this name; raise ``ConfigError`` that says what is available when there is none.
++
++        ``options`` are the provider's request options (for ``openrouter``: ``only``, ``allow_fallbacks``,
++        ``reasoning``...); the built-in presets take them, while a factory from the caller or another package does not.
++        """
+         factory = self._given.get(name) or BUILTIN.get(name)
++        builtin = factory is not None and name not in self._given
+         if factory is None:
+             entry = self._discovered().get(name)
+             if entry is None:
+@@ -95,7 +134,9 @@ class Registry:
+                 factory = entry.load()
+             except Exception as e:
+                 raise ConfigError(f"the adapter {name!r} could not be loaded: {type(e).__name__}: {e}") from e
+-        provider = factory()
++        if options and not builtin:
++            raise ConfigError(f"'{name}' takes no options")
++        provider = factory(options) if builtin and options is not None else factory()
+         if getattr(provider, "provider_id", None) != name:
+             raise ConfigError(f"the adapter registered as {name!r} says its provider_id is "
+                               f"{getattr(provider, 'provider_id', None)!r}")

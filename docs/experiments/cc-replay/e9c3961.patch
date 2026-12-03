@@ -1,0 +1,15 @@
+diff --git a/src/aisdk/core/loop.py b/src/aisdk/core/loop.py
+index 9307fca..2bcdaf0 100644
+--- a/src/aisdk/core/loop.py
++++ b/src/aisdk/core/loop.py
+@@ -141,7 +141,9 @@ def step(state: RunState, event_in: Input, *, budget: Budget) -> tuple[RunState,
+         response = event_in.response
+         answered = replace(
+             state,
+-            messages=state.messages + (Message(role="assistant", content=response.content),),
++            messages=state.messages + (
++                Message(role="assistant", content=response.content, extra=dict(response.extra)),
++            ),
+             usage=state.usage.plus(response.usage),
+             steps=state.steps + 1,
+         )

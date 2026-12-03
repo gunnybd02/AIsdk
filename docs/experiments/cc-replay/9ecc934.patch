@@ -1,0 +1,366 @@
+diff --git a/src/aisdk/core/approval.py b/src/aisdk/core/approval.py
+index ad2656a..fae748f 100644
+--- a/src/aisdk/core/approval.py
++++ b/src/aisdk/core/approval.py
+@@ -9,6 +9,7 @@ from typing import Optional
+ 
+ from aisdk.contract.events import ApprovalDecided, ApprovalRequested
+ from aisdk.contract.messages import ToolCallPart
++from aisdk.core.pause import PauseRequested
+ from aisdk.core.pipeline import emit
+ from aisdk.core.policy import Ask
+ from aisdk.ports.approval import ApprovalDecision, ApprovalRequest, Approver
+@@ -27,6 +28,8 @@ def make_ask(approver: Approver, timeout_s: Optional[float] = None) -> Ask:
+         except asyncio.CancelledError:
+             _decided(call, ApprovalDecision(approved=False, reason="the run was cancelled", by="cancel"))
+             raise
++        except PauseRequested:
++            raise  # a durable run puts the call aside instead of deciding it
+         except Exception as e:  # an approver that breaks must never become "yes"
+             decision = ApprovalDecision(approved=False, reason=f"the approver failed: {type(e).__name__}: {e}",
+                                         by="error")
+diff --git a/src/aisdk/core/loop.py b/src/aisdk/core/loop.py
+index 9307fca..975cb04 100644
+--- a/src/aisdk/core/loop.py
++++ b/src/aisdk/core/loop.py
+@@ -53,6 +53,13 @@ class ToolsReturned:
+     now: float
+ 
+ 
++@dataclass(frozen=True)
++class Resumed:
++    """A run carries on from a saved state: the state already holds the messages, so the model is called next."""
++
++    now: float
++
++
+ @dataclass(frozen=True)
+ class Cancelled:
+     """The caller cancelled the run."""
+@@ -65,7 +72,7 @@ class Failed:
+     error: str
+ 
+ 
+-Input = Union[Start, ModelReturned, ToolsReturned, Cancelled, Failed]
++Input = Union[Start, ModelReturned, ToolsReturned, Resumed, Cancelled, Failed]
+ 
+ 
+ # --- what comes out ------------------------------------------------------------------------------------------------
+@@ -137,6 +144,8 @@ def step(state: RunState, event_in: Input, *, budget: Budget) -> tuple[RunState,
+     if isinstance(event_in, Start):
+         started = replace(state, messages=state.messages + event_in.task, started_at=event_in.now)
+         return _go_on(started, event_in.now, budget)
++    if isinstance(event_in, Resumed):
++        return _go_on(state, event_in.now, budget)
+     if isinstance(event_in, ModelReturned):
+         response = event_in.response
+         answered = replace(
+diff --git a/src/aisdk/core/runner.py b/src/aisdk/core/runner.py
+index fbf7290..145e763 100644
+--- a/src/aisdk/core/runner.py
++++ b/src/aisdk/core/runner.py
+@@ -7,23 +7,27 @@ middleware that retries, a streamed piece of text, a tool that finishes) are col
+ import asyncio
+ import uuid
+ from dataclasses import dataclass, field
+-from typing import Any, AsyncIterator, Awaitable, Callable, Mapping, Optional, Sequence
++from typing import Any, AsyncIterator, Awaitable, Callable, Literal, Mapping, Optional, Sequence
+ 
+ from aisdk.contract.config import Budget
++from aisdk.contract.durable import PendingApproval, RunCheckpoint, RunStatus
+ from aisdk.contract.errors import ConfigError, ServerError, ToolError
+ from aisdk.contract.events import (
+-    BudgetExceeded, Event, ModelRequested, ModelResponded, RunFinished, RunResult, RunStarted, TextDelta,
+-    ToolCallDelta, ToolRequested, ToolReturned,
++    BudgetExceeded, Event, ModelRequested, ModelResponded, RunFinished, RunPaused, RunResult, RunResumed, RunStarted,
++    TextDelta, ToolCallDelta, ToolRequested, ToolReturned,
+ )
+ from aisdk.contract.messages import Message, TextPart, ToolCallPart, ToolResultPart
+ from aisdk.contract.model import ModelRequest, ModelResponse, ToolSpec, split_model
+ from aisdk.core.cancel import CancelToken
+ from aisdk.core.loop import (
+-    CallModel, Cancelled, Failed, Finish, ModelReturned, RunState, RunTools, Start, ToolsReturned, step,
++    CallModel, Cancelled, Failed, Finish, ModelReturned, Resumed, RunState, RunTools, Start, ToolsReturned, step,
+ )
++from aisdk.core.pause import PauseRequested
+ from aisdk.core.pipeline import Middleware, compose, emit, event_sink
++from aisdk.core.resume import plan_resume
+ from aisdk.ports.clock import Clock
+ from aisdk.ports.model import ModelProvider
++from aisdk.ports.runstore import RunStore
+ from aisdk.ports.tools import Closable, Tool, ToolSelector
+ from aisdk.ports.tracer import Tracer
+ 
+@@ -74,10 +78,24 @@ class _Outcome:
+ 
+ @dataclass
+ class _Holder:
+-    """Gives the caller of ``_execute`` the last state of the run, and what ``on_done`` returned."""
++    """Gives the caller of ``_execute`` the last state of the run, what ``on_done`` returned, and what a pause waits for."""
+ 
+     state: RunState = field(default_factory=RunState)
+     extras: dict = field(default_factory=dict)
++    pending: tuple[PendingApproval, ...] = ()
++
++
++@dataclass(frozen=True)
++class Durable:
++    """How a run is made durable: where its checkpoints go, and the checkpoint it carries on from.
++
++    ``checkpoint`` is set when a paused or interrupted run is resumed; the run keeps its id, messages, steps and usage.
++    ``unfinished`` says what to do with a tool call that had begun and left no result (see ``core.resume``).
++    """
++
++    store: RunStore
++    checkpoint: Optional[RunCheckpoint] = None
++    unfinished: Literal["fail", "rerun"] = "fail"
+ 
+ 
+ @dataclass(frozen=True)
+@@ -87,12 +105,84 @@ class RunSetup:
+     ``prelude`` events come out right after ``RunStarted``. ``system_extra`` is system text put after the agent's own (notes
+     recalled for this run). ``cache_key`` replaces the default one (the run id). ``on_done`` is awaited when the run has ended,
+     before its last events, with the final messages; the ``session_id`` and ``session_version`` it returns go to the result.
++    ``durable`` keeps a checkpoint of the run and lets a call that needs a person pause it.
+     """
+ 
+     prelude: tuple[Event, ...] = ()
+     system_extra: tuple[TextPart, ...] = ()
+     cache_key: Optional[str] = None
+     on_done: Optional[Callable[[tuple[Message, ...]], Awaitable[Mapping[str, Any]]]] = None
++    durable: Optional[Durable] = None
++
++
++@dataclass
++class _ToolBatch:
++    """What a batch of tool calls came back with: the results, and the calls that wait for a person."""
++
++    results: tuple[ToolResultPart, ...] = ()
++    paused: tuple[PendingApproval, ...] = ()
++
++
++class _Checkpointer:
++    """Writes the checkpoint of a durable run after each thing that happens, keeping the version in step.
++
++    ``done_results`` and ``started`` describe the batch of tool calls in progress. They are reset when a batch ends, so a
++    checkpoint always says what the run has to do next, not what it did long ago.
++    """
++
++    def __init__(self, durable: Durable, run_id: str, task: str, session_id: Optional[str], clock: Clock,
++                 done_results: Optional[Mapping[str, ToolResultPart]] = None,
++                 started: Sequence[str] = ()) -> None:
++        self._durable = durable
++        self._run_id = run_id
++        self._task = task
++        self._session_id = session_id
++        self._clock = clock
++        self._expected = durable.checkpoint.version if durable.checkpoint is not None else None
++        self._lock = asyncio.Lock()
++        self.done_results: dict[str, ToolResultPart] = dict(done_results or {})
++        self.started: set[str] = set(started)
++        self.pending: tuple[PendingApproval, ...] = ()
++
++    def reset(self) -> None:
++        """Forget the batch in progress: it is over and its results are in the messages."""
++        self.done_results = {}
++        self.started = set()
++        self.pending = ()
++
++    async def save(self, state: RunState, *, status: RunStatus = "running", stop: Optional[str] = None,
++                   text: str = "", error: Optional[str] = None) -> None:
++        """Write the checkpoint of ``state``. A store that fails stops the run: it must not go on without a checkpoint."""
++        checkpoint = RunCheckpoint(
++            run_id=self._run_id, version=1, status=status, messages=state.messages, usage=state.usage,
++            steps=state.steps, elapsed_s=max(0.0, self._clock.now() - state.started_at),
++            done_results=dict(self.done_results), started=tuple(sorted(self.started)), pending=self.pending,
++            task=self._task, session_id=self._session_id, stop=stop, text=text, error=error,
++        )
++        async with self._lock:
++            kept = await self._durable.store.save(checkpoint, self._expected)
++            self._expected = kept.version
++
++
++class _ToolHooks:
++    """Writes down each call of a batch as it begins and as it returns, and the calls that pause."""
++
++    def __init__(self, checkpointer: _Checkpointer, state: RunState) -> None:
++        self._checkpointer = checkpointer
++        self._state = state
++
++    async def begin(self, call: ToolCallPart) -> None:
++        self._checkpointer.started.add(call.id)
++        await self._checkpointer.save(self._state)
++
++    async def result(self, call: ToolCallPart, result: ToolResultPart) -> None:
++        self._checkpointer.started.discard(call.id)
++        self._checkpointer.done_results[call.id] = result
++        await self._checkpointer.save(self._state)
++
++    def pause(self, call: ToolCallPart, reason: str) -> None:
++        self._checkpointer.started.discard(call.id)
++        self._checkpointer.pending = self._checkpointer.pending + (PendingApproval(call=call, reason=reason),)
+ 
+ 
+ def _describe(error: BaseException) -> str:
+@@ -142,6 +232,11 @@ class Runner:
+         async for event in self._execute(tuple(task), cancel or CancelToken(), holder, setup or RunSetup()):
+             events.append(event)
+         finished = events[-1]
++        if isinstance(finished, RunPaused):
++            return RunResult(run_id=finished.run_id, stop="paused", text="", usage=holder.state.usage,
++                             steps=holder.state.steps, messages=holder.state.messages, events=tuple(events),
++                             pending=holder.pending, session_id=holder.extras.get("session_id"),
++                             session_version=holder.extras.get("session_version"))
+         assert isinstance(finished, RunFinished)
+         return RunResult(run_id=finished.run_id, stop=finished.stop, text=finished.text, usage=finished.usage,
+                          steps=holder.state.steps, messages=holder.state.messages, events=tuple(events),
+@@ -151,7 +246,9 @@ class Runner:
+     # --- the run ---------------------------------------------------------------------------------------------------
+     async def _execute(self, task: tuple[Message, ...], cancel: CancelToken, holder: _Holder,
+                        setup: RunSetup) -> AsyncIterator[Event]:
+-        run_id = uuid.uuid4().hex[:12]
++        durable = setup.durable
++        checkpoint = durable.checkpoint if durable is not None else None
++        run_id = checkpoint.run_id if checkpoint is not None else uuid.uuid4().hex[:12]
+         seq = 0
+ 
+         def publish(event: Event) -> Event:
+@@ -165,16 +262,51 @@ class Runner:
+                     pass
+             return stamped
+ 
+-        yield publish(RunStarted(task=_last_user_text(task)))
+-        for event in setup.prelude:
+-            yield publish(event)
+-        state, effects = step(RunState(), Start(task=task, now=self._clock.now()), budget=self._budget)
++        checkpointer: Optional[_Checkpointer] = None
++        resume_known: Mapping[str, ToolResultPart] = {}
++        resume_calls: tuple[ToolCallPart, ...] = ()
++        resuming_tools = False
++
++        if checkpoint is not None:
++            assert durable is not None
++            state = RunState(messages=checkpoint.messages, usage=checkpoint.usage, steps=checkpoint.steps,
++                             started_at=self._clock.now() - checkpoint.elapsed_s)
++            checkpointer = _Checkpointer(durable, run_id, checkpoint.task, checkpoint.session_id, self._clock,
++                                         checkpoint.done_results, checkpoint.started)
++            plan = plan_resume(checkpoint.messages, checkpoint.done_results, checkpoint.started,
++                               unfinished=durable.unfinished)
++            yield publish(RunResumed(from_step=checkpoint.steps, skipped=plan.skipped, rerun=plan.rerun,
++                                     failed=plan.failed))
++            for event in setup.prelude:
++                yield publish(event)
++            if plan.kind == "finished":
++                text = state.messages[-1].text if state.messages else ""
++                effects = [Finish(stop="completed", text=text)]
++            elif plan.kind == "model":
++                checkpointer.reset()
++                state, effects = step(state, Resumed(now=self._clock.now()), budget=self._budget)
++            else:
++                resume_known, resume_calls, resuming_tools = plan.known, plan.calls, True
++                effects = [RunTools(calls=plan.to_run)]
++        else:
++            yield publish(RunStarted(task=_last_user_text(task)))
++            for event in setup.prelude:
++                yield publish(event)
++            state, effects = step(RunState(), Start(task=task, now=self._clock.now()), budget=self._budget)
++            if durable is not None:
++                checkpointer = _Checkpointer(durable, run_id, _last_user_text(task), None, self._clock)
++                await checkpointer.save(state)
++
+         while True:
+             holder.state = state
+             effect = effects[0]
+             if isinstance(effect, Finish):
+                 if setup.on_done is not None:  # saved whatever way the run ended: done, failed, cancelled or over budget
+                     holder.extras = dict(await setup.on_done(state.messages))
++                if checkpointer is not None:
++                    checkpointer.reset()
++                    await checkpointer.save(state, status="finished", stop=effect.stop, text=effect.text,
++                                            error=effect.error)
+                 if effect.hit is not None:
+                     yield publish(BudgetExceeded(kind=effect.hit.kind, limit=effect.hit.limit, used=effect.hit.used))
+                 yield publish(RunFinished(stop=effect.stop, text=effect.text, usage=state.usage, error=effect.error))
+@@ -209,33 +341,75 @@ class Runner:
+                 cleanups = [tool.cleanup for name in sorted(used)
+                             if isinstance(tool := self._tools[name], Closable)]
+                 outcome = _Outcome()
+-                async for event in self._drive(self._run_calls(effect.calls), cancel, outcome, cleanups):
++                hooks = _ToolHooks(checkpointer, state) if checkpointer is not None else None
++                async for event in self._drive(self._run_calls(effect.calls, hooks), cancel, outcome, cleanups):
+                     yield publish(event)
+                 if outcome.cancelled:
+                     inp = Cancelled()
+                 elif outcome.error is not None:
+                     inp = Failed(error=_describe(outcome.error))
+                 else:
+-                    inp = ToolsReturned(results=outcome.value, now=self._clock.now())
++                    batch: _ToolBatch = outcome.value
++                    if batch.paused:  # the run is put aside; the other calls of the batch are done
++                        holder.pending = batch.paused
++                        if checkpointer is not None:
++                            checkpointer.pending = batch.paused
++                            await checkpointer.save(state, status="paused")
++                        yield publish(RunPaused(call_ids=tuple(p.call.id for p in batch.paused)))
++                        return
++                    results = batch.results
++                    if resuming_tools:  # the calls already done come first, in the order of the batch
++                        by_id = {result.call_id: result for result in batch.results}
++                        results = tuple(resume_known[call.id] if call.id in resume_known else by_id[call.id]
++                                        for call in resume_calls)
++                        resuming_tools = False
++                    inp = ToolsReturned(results=results, now=self._clock.now())
+             else:  # pragma: no cover - the loop only returns the three effects above
+                 raise TypeError(f"unknown effect {effect!r}")
+             state, effects = step(state, inp, budget=self._budget)
++            if checkpointer is not None and isinstance(inp, (ModelReturned, ToolsReturned)):
++                checkpointer.reset()
++                await checkpointer.save(state)
+ 
+     # --- tools -----------------------------------------------------------------------------------------------------
+-    async def _run_calls(self, calls: tuple[ToolCallPart, ...]) -> tuple[ToolResultPart, ...]:
+-        """Run every call at once. The results come back in the order of the calls, whatever order they finish in."""
+-        return tuple(await asyncio.gather(*(self._one_call(call) for call in calls)))
+-
+-    async def _one_call(self, call: ToolCallPart) -> ToolResultPart:
++    async def _run_calls(self, calls: tuple[ToolCallPart, ...],
++                         hooks: Optional[_ToolHooks] = None) -> _ToolBatch:
++        """Run every call at once. The results come back in the order of the calls, whatever order they finish in.
++
++        A call that pauses does not stop the others: they all settle, and the batch says which calls wait for a person.
++        """
++        outcomes = await asyncio.gather(*(self._one_call(call, hooks) for call in calls), return_exceptions=True)
++        results: list[ToolResultPart] = []
++        paused: list[PendingApproval] = []
++        for call, outcome in zip(calls, outcomes):
++            if isinstance(outcome, PauseRequested):
++                if hooks is not None:
++                    hooks.pause(call, outcome.reason)
++                paused.append(PendingApproval(call=call, reason=outcome.reason))
++            elif isinstance(outcome, BaseException):
++                raise outcome  # a store or a hook that fails stops the run
++            else:
++                results.append(outcome)
++        return _ToolBatch(results=tuple(results), paused=tuple(paused))
++
++    async def _one_call(self, call: ToolCallPart, hooks: Optional[_ToolHooks] = None) -> ToolResultPart:
++        if hooks is not None:
++            await hooks.begin(call)
+         started = self._clock.now()
+         try:
+             result = await self._tool_call(call)
+         except asyncio.CancelledError:
+             raise
++        except PauseRequested as e:
++            if hooks is not None:
++                raise  # a durable run puts the call aside; the batch collects it
++            result = ToolResultPart(call_id=call.id, content=str(e), is_error=True)
+         except Exception as e:  # a middleware that fails must not take the other tools down
+             result = ToolResultPart(call_id=call.id, content=_describe(e), is_error=True)
+         emit(ToolReturned(call_id=call.id, name=call.name, is_error=result.is_error,
+                           duration_s=max(0.0, self._clock.now() - started)))
++        if hooks is not None:
++            await hooks.result(call, result)
+         return result
+ 
+     async def _run_tool(self, call: ToolCallPart) -> ToolResultPart:

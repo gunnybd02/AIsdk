@@ -1,0 +1,201 @@
+diff --git a/src/aisdk/core/context.py b/src/aisdk/core/context.py
+new file mode 100644
+index 0000000..a26b9bd
+--- /dev/null
++++ b/src/aisdk/core/context.py
+@@ -0,0 +1,195 @@
++"""Context compaction: shorten what is sent to the model when a conversation gets long.
++
++The saved conversation is never changed. What is sent is a shortened copy: old tool results are replaced by a note, or
++the oldest turns are dropped, or they are dropped and a summary takes their place. Cuts move in steps of ``chunk`` so
++the start of what is sent stays stable between calls and the provider's prompt cache keeps working.
++"""
++import hashlib
++import json
++from typing import Awaitable, Callable, Optional, Sequence
++
++from aisdk.contract.config import ContextConfig
++from aisdk.contract.events import ContextCompacted
++from aisdk.contract.messages import Message, TextPart, ToolCallPart, ToolResultPart
++from aisdk.contract.model import ModelRequest, ModelResponse
++from aisdk.contract.usage import Usage
++from aisdk.core.pipeline import Middleware, Handler, emit
++
++# What an old tool result is replaced by.
++CLEARED = "[tool result cleared to save context]"
++# The first part of the first message sent, when the dropped start was summarized.
++SUMMARY_HEADER = "Summary of the earlier conversation:\n"
++# What is put in the summary's place when the summarizer returns nothing.
++NOTHING_TO_REMEMBER = "(the earlier conversation had nothing to remember)"
++
++Summarizer = Callable[[ModelRequest], Awaitable[ModelResponse]]
++
++
++def estimate_tokens(messages: Sequence[Message]) -> int:
++    """An estimate of the tokens a list of messages takes: about four characters per token.
++
++    Text, tool arguments and tool results all count; nothing else does, so the number is a guide, not a bill.
++    """
++    chars = 0
++    for message in messages:
++        for part in message.content:
++            if isinstance(part, TextPart):
++                chars += len(part.text)
++            elif isinstance(part, ToolCallPart):
++                chars += len(part.id) + len(part.name) + len(json.dumps(part.arguments, sort_keys=True))
++            elif isinstance(part, ToolResultPart):
++                chars += len(part.content)
++    return (chars + 3) // 4
++
++
++def _estimate_system(system: Sequence[TextPart]) -> int:
++    chars = sum(len(part.text) for part in system)
++    return (chars + 3) // 4
++
++
++def _valid_cut(messages: Sequence[Message], cut: int) -> bool:
++    """True when dropping ``messages[:cut]`` leaves a conversation that starts cleanly and keeps tool pairs whole."""
++    if cut <= 0:
++        return True
++    if cut >= len(messages):
++        return False
++    first = messages[cut]
++    if first.role != "user" or any(isinstance(part, ToolResultPart) for part in first.content):
++        return False
++    kept = messages[cut:]
++    calls = {part.id for message in kept for part in message.content if isinstance(part, ToolCallPart)}
++    results = {part.call_id for message in kept for part in message.content if isinstance(part, ToolResultPart)}
++    return results <= calls
++
++
++def _find_cut(messages: Sequence[Message], config: ContextConfig, overhead: int) -> int:
++    """The smallest step-of-``chunk`` cut that brings the estimate under the limit, or the deepest valid cut."""
++    n = len(messages)
++    limit = config.max_tokens
++    if limit is None or n == 0:
++        return 0
++    max_cut = n - config.keep_recent
++    if max_cut <= 0:
++        return 0
++    deepest = 0
++    cut = config.chunk
++    while cut <= max_cut:
++        if _valid_cut(messages, cut):
++            deepest = cut
++            if estimate_tokens(messages[cut:]) + overhead <= limit:
++                return cut
++        cut += config.chunk
++    return deepest
++
++
++def _transcript(messages: Sequence[Message]) -> str:
++    """The dropped messages as plain text, for the summarizer to read."""
++    lines: list[str] = []
++    for message in messages:
++        for part in message.content:
++            if isinstance(part, TextPart):
++                lines.append(f"{message.role}: {part.text}")
++            elif isinstance(part, ToolCallPart):
++                arguments = json.dumps(part.arguments, sort_keys=True)
++                lines.append(f"{message.role}: called {part.name} with {arguments}")
++            elif isinstance(part, ToolResultPart):
++                lines.append(f"tool result: {part.content}")
++    return "\n".join(lines)
++
++
++def _digest(messages: Sequence[Message]) -> str:
++    """A stable short fingerprint of the dropped messages, so a cached summary is only reused for the same start."""
++    joined = "".join(message.model_dump_json() for message in messages)
++    return hashlib.sha256(joined.encode("utf-8")).hexdigest()
++
++
++def _clear_tool_results(messages: Sequence[Message], keep_recent: int) -> tuple[tuple[Message, ...], bool]:
++    """Replace every old tool result's content by ``CLEARED``; the latest ``keep_recent`` results stay."""
++    positions = [(i, j) for i, message in enumerate(messages) for j, part in enumerate(message.content)
++                 if isinstance(part, ToolResultPart)]
++    keep = set(positions[-keep_recent:]) if keep_recent > 0 else set()
++    out: list[Message] = []
++    changed = False
++    for i, message in enumerate(messages):
++        parts = []
++        message_changed = False
++        for j, part in enumerate(message.content):
++            if isinstance(part, ToolResultPart) and (i, j) not in keep and part.content != CLEARED:
++                parts.append(part.model_copy(update={"content": CLEARED}))
++                message_changed = True
++            else:
++                parts.append(part)
++        if message_changed:
++            changed = True
++            out.append(message.model_copy(update={"content": tuple(parts)}))
++        else:
++            out.append(message)
++    return tuple(out), changed
++
++
++def context_middleware(config: ContextConfig, summarize: Optional[Summarizer] = None) -> Middleware:
++    """A middleware that shortens the messages sent to the model, according to ``config``.
++
++    ``summarize`` writes the summary when the strategy is ``summarize``; it is required for that strategy. Its usage is
++    added to the usage of the call, because the caller pays for it. A summary is cached per cut, so the same start is
++    never summarized twice.
++    """
++    if config.strategy == "summarize" and summarize is None:
++        raise ValueError("the summarize strategy needs a summarizer")
++    summaries: dict[tuple[int, str], tuple[str, Usage]] = {}
++
++    async def middleware(request: ModelRequest, nxt: Handler) -> ModelResponse:
++        if config.strategy == "none" or config.max_tokens is None or not request.messages:
++            return await nxt(request)
++
++        overhead = _estimate_system(request.system)
++        before = estimate_tokens(request.messages) + overhead
++        if before <= config.max_tokens:
++            return await nxt(request)
++
++        if config.strategy == "clear_tool_results":
++            shortened, changed = _clear_tool_results(request.messages, config.keep_recent)
++            if not changed:
++                return await nxt(request)
++            emit(ContextCompacted(strategy=config.strategy, dropped_messages=0, tokens_before=before,
++                                  tokens_after=estimate_tokens(shortened) + overhead))
++            return await nxt(request.model_copy(update={"messages": shortened}))
++
++        cut = _find_cut(request.messages, config, overhead)
++        if cut <= 0:
++            return await nxt(request)
++        dropped = request.messages[:cut]
++        kept = request.messages[cut:]
++
++        usage: Optional[Usage] = None
++        if config.strategy == "window":
++            shortened = kept
++        else:
++            key = (cut, _digest(dropped))
++            cached = summaries.get(key)
++            if cached is None:
++                summary_request = ModelRequest(
++                    model=config.summary_model or request.model,
++                    messages=(Message.user(_transcript(dropped)),),
++                    system=(TextPart(text="Summarize the earlier conversation below, keeping the facts needed later."),),
++                    max_tokens=config.summary_max_tokens,
++                )
++                response = await summarize(summary_request)  # type: ignore[misc]
++                summary_text = response.text.strip()
++                text = SUMMARY_HEADER + (summary_text or NOTHING_TO_REMEMBER)
++                usage = response.usage
++                summaries[key] = (text, usage)
++            else:
++                text = cached[0]
++            first = kept[0].model_copy(update={"content": (TextPart(text=text), *kept[0].content)})
++            shortened = (first, *kept[1:])
++
++        emit(ContextCompacted(strategy=config.strategy, dropped_messages=cut, tokens_before=before,
++                              tokens_after=estimate_tokens(shortened) + overhead,
++                              summary_tokens=estimate_tokens(shortened[:1]) if config.strategy == "summarize" else 0))
++        response = await nxt(request.model_copy(update={"messages": shortened}))
++        if usage is not None:
++            response = response.model_copy(update={"usage": response.usage.plus(usage)})
++        return response
++
++    return middleware

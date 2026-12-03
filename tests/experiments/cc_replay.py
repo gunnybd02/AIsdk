@@ -202,12 +202,14 @@ def child_env(base: Mapping[str, str], **extra: str) -> dict[str, str]:
 def claude_env(ws: Path, config_dir: Path, base: Optional[Mapping[str, str]] = None) -> dict[str, str]:
     env = child_env(base if base is not None else os.environ)
     env.update(CLAUDE_CONFIG_DIR=str(config_dir), ANTHROPIC_BASE_URL=BASE_URL, ANTHROPIC_AUTH_TOKEN=PLACEHOLDER, ANTHROPIC_API_KEY="",
-               PYTHONPATH=str(ws / "src"), PYTHONDONTWRITEBYTECODE="1", DISABLE_AUTOUPDATER="1")
+               PYTHONPATH=str(ws / "src"), PYTHONDONTWRITEBYTECODE="1", DISABLE_AUTOUPDATER="1",
+               # Claude Code's helper calls (titles, summaries) default to a Claude model: keep every call on DeepSeek
+               ANTHROPIC_SMALL_FAST_MODEL=MODEL, ANTHROPIC_DEFAULT_HAIKU_MODEL=MODEL)
     return env
 
 
 def claude_command(prompt: str, max_turns: int = MAX_TURNS) -> list[str]:
-    return ["claude", "-p", prompt, "--model", MODEL, "--output-format", "stream-json", "--verbose",
+    return ["claude", "-p", prompt, "--model", MODEL, "--output-format", "stream-json", "--verbose", "--include-partial-messages",
             "--permission-mode", "acceptEdits", "--allowedTools", ",".join(ALLOWED_TOOLS),
             "--disallowedTools", ",".join(DENIED_TOOLS), "--max-turns", str(max_turns)]
 
@@ -240,6 +242,7 @@ class Turn:
     cache_write: int
     output: int
     tools: list[str] = field(default_factory=list)
+    cost: Optional[float] = None  # what OpenRouter charged for this call, from the stream
 
     @property
     def prompt(self) -> int:
@@ -259,6 +262,11 @@ class Stream:
     @property
     def cache_read(self) -> int:
         return sum(t.cache_read for t in self.turns)
+
+    @property
+    def calls_cost(self) -> Optional[float]:
+        costs = [t.cost for t in self.turns if t.cost is not None]
+        return sum(costs) if costs else None
 
     @property
     def hit_rate(self) -> Optional[float]:
@@ -285,12 +293,20 @@ class Stream:
 
 
 def parse_stream(lines: Iterable[str]) -> Stream:
-    """Claude Code's stream-json: an ``assistant`` event per content block, the blocks of one model call sharing its message id
-    and usage; a ``result`` event at the end."""
+    """Claude Code's stream-json with partial messages. The usage of a model call is in its raw ``message_delta`` stream event
+    (the ``assistant`` events carry zeros when the model is not Anthropic's); the call is named by the ``message_start`` before
+    it. The tools a call asked for are in the ``assistant`` events of the same message id. A ``result`` event ends the run."""
     turns: dict[str, Turn] = {}
     calls: list[str] = []
     seen_tool_ids: set[str] = set()
     result: dict = {}
+    current: Optional[str] = None
+
+    def turn_of(key: str) -> Turn:
+        if key not in turns:
+            turns[key] = Turn(len(turns) + 1, 0, 0, 0, 0)
+        return turns[key]
+
     for line in lines:
         line = line.strip()
         if not line.startswith("{"):
@@ -299,25 +315,30 @@ def parse_stream(lines: Iterable[str]) -> Stream:
             event = json.loads(line)
         except json.JSONDecodeError:
             continue
-        if event.get("type") == "result":
+        kind = event.get("type")
+        if kind == "result":
             result = event
-        if event.get("type") != "assistant":
-            continue
-        message = event.get("message") or {}
-        key = message.get("id") or f"anon-{len(turns)}"
-        usage = message.get("usage") or {}
-        turn = turns.get(key)
-        if turn is None:
-            turn = turns[key] = Turn(len(turns) + 1, 0, 0, 0, 0)
-        turn.input = max(turn.input, int(usage.get("input_tokens") or 0))
-        turn.cache_read = max(turn.cache_read, int(usage.get("cache_read_input_tokens") or 0))
-        turn.cache_write = max(turn.cache_write, int(usage.get("cache_creation_input_tokens") or 0))
-        turn.output = max(turn.output, int(usage.get("output_tokens") or 0))
-        for block in message.get("content") or []:
-            if block.get("type") == "tool_use" and block.get("id") not in seen_tool_ids:
-                seen_tool_ids.add(block.get("id"))
-                turn.tools.append(block.get("name", "?"))
-                calls.append(block.get("name", "?"))
+        elif kind == "stream_event":
+            raw = event.get("event") or {}
+            if raw.get("type") == "message_start":
+                current = (raw.get("message") or {}).get("id") or f"anon-{len(turns)}"
+                turn_of(current)
+            elif raw.get("type") == "message_delta" and current is not None:
+                usage, turn = raw.get("usage") or {}, turn_of(current)
+                turn.input = int(usage.get("input_tokens") or 0)
+                turn.cache_read = int(usage.get("cache_read_input_tokens") or 0)
+                turn.cache_write = int(usage.get("cache_creation_input_tokens") or 0)
+                turn.output = int(usage.get("output_tokens") or 0)
+                if usage.get("cost") is not None:
+                    turn.cost = float(usage["cost"])
+        elif kind == "assistant":
+            message = event.get("message") or {}
+            turn = turn_of(message.get("id") or current or f"anon-{len(turns)}")
+            for block in message.get("content") or []:
+                if block.get("type") == "tool_use" and block.get("id") not in seen_tool_ids:
+                    seen_tool_ids.add(block.get("id"))
+                    turn.tools.append(block.get("name", "?"))
+                    calls.append(block.get("name", "?"))
     return Stream(list(turns.values()), result, calls)
 
 
@@ -423,6 +444,7 @@ class Result:
     seconds: float
     turns: int
     cost_usd: float  # real, from the key
+    calls_cost_usd: Optional[float]  # the sum of the costs OpenRouter put on each call of the stream (a cross-check)
     claude_code_cost_usd: Optional[float]  # what Claude Code reports, priced as Claude
     prompt_tokens: int
     cache_read_tokens: int
@@ -490,6 +512,7 @@ def replay(commit: str, label: str) -> tuple[Result, str]:
             label=label, commit=commit, subject=subject(commit), source_lines=source_lines(commit), ended=ended,
             subtype=str(stream.result.get("subtype", "none")), seconds=round(seconds, 1), turns=len(stream.turns),
             cost_usd=round(spent_after - spent_before, 9), claude_code_cost_usd=stream.result.get("total_cost_usd"),
+            calls_cost_usd=None if stream.calls_cost is None else round(stream.calls_cost, 9),
             prompt_tokens=stream.prompt_tokens, cache_read_tokens=stream.cache_read,
             output_tokens=sum(t.output for t in stream.turns), hit_rate=None if stream.hit_rate is None else round(stream.hit_rate, 4),
             cold_turns=stream.cold_turns(), looks_before_first_edit=stream.looks_before_first_edit(), tool_counts=stream.tool_counts(),
@@ -539,7 +562,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         save(results)
         print(f"{label}: solved={result.solved} {result.grade['commit_tests_passed']}/{result.grade['commit_tests_total']} "
               f"regressions={len(result.grade['regressions'])} turns={result.turns} {result.seconds}s ${result.cost_usd:.5f} "
-              f"(Claude Code says ${result.claude_code_cost_usd}) hit={result.hit_rate} cold={result.cold_turns} ended={result.ended}",
+              f"(calls ${result.calls_cost_usd}, Claude Code says ${result.claude_code_cost_usd}) hit={result.hit_rate} cold={result.cold_turns} ended={result.ended}",
               flush=True)
     return 0
 

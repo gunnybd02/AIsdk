@@ -45,8 +45,14 @@ def test_the_chosen_commits_change_only_source_and_tests_and_have_tests():
 # ---------------------------------------------------------------- stream-json
 
 
-def _assistant(mid, usage, *blocks):
-    return json.dumps({"type": "assistant", "message": {"id": mid, "content": list(blocks), "usage": usage}})
+def _call(mid, usage, *blocks, cost=None):
+    """The events of one model call: message_start (zero usage), the assistant blocks (zero usage), message_delta (the usage)."""
+    zero = {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": None}
+    delta = {**usage, **({"cost": cost} if cost is not None else {})}
+    return [json.dumps({"type": "stream_event", "event": {"type": "message_start", "message": {"id": mid, "usage": zero}}}),
+            *[json.dumps({"type": "assistant", "message": {"id": mid, "content": [b], "usage": zero}}) for b in blocks],
+            json.dumps({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"text": "x"}}}),
+            json.dumps({"type": "stream_event", "event": {"type": "message_delta", "usage": delta}})]
 
 
 def _tool(tid, name):
@@ -55,13 +61,14 @@ def _tool(tid, name):
 
 SAMPLE = [
     json.dumps({"type": "system", "subtype": "init", "model": cr.MODEL}),
-    _assistant("m1", {"input_tokens": 13000, "cache_read_input_tokens": 0, "output_tokens": 20}, {"type": "text", "text": "Looking"}),
-    _assistant("m1", {"input_tokens": 13000, "cache_read_input_tokens": 0, "output_tokens": 40}, _tool("t1", "Grep")),
+    *_call("m1", {"input_tokens": 13000, "cache_read_input_tokens": 0, "output_tokens": 40}, {"type": "text", "text": "Looking"},
+           _tool("t1", "Grep"), cost=0.0006),
     json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "x"}]}}),
-    _assistant("m2", {"input_tokens": 200, "cache_read_input_tokens": 12900, "output_tokens": 30}, _tool("t2", "Read"), _tool("t3", "Read")),
-    _assistant("m3", {"input_tokens": 300, "cache_read_input_tokens": 13100, "cache_creation_input_tokens": 0, "output_tokens": 90},
-               _tool("t4", "Edit")),
-    _assistant("m4", {"input_tokens": 14000, "cache_read_input_tokens": 0, "output_tokens": 15}, _tool("t5", "Bash")),
+    *_call("m2", {"input_tokens": 200, "cache_read_input_tokens": 12900, "output_tokens": 30}, _tool("t2", "Read"), _tool("t3", "Read"),
+           cost=0.0001),
+    *_call("m3", {"input_tokens": 300, "cache_read_input_tokens": 13100, "cache_creation_input_tokens": None, "output_tokens": 90},
+           _tool("t4", "Edit"), cost=0.0001),
+    *_call("m4", {"input_tokens": 14000, "cache_read_input_tokens": 0, "output_tokens": 15}, _tool("t5", "Bash")),
     "not json at all",
     json.dumps({"type": "result", "subtype": "success", "num_turns": 4, "total_cost_usd": 0.31, "result": "done"}),
 ]
@@ -75,6 +82,8 @@ def test_the_stream_becomes_one_turn_per_model_call_with_its_usage_and_tools():
     assert stream.turns[1].tools == ["Read", "Read"] and stream.turns[1].prompt == 13100
     assert stream.tool_calls == ["Grep", "Read", "Read", "Edit", "Bash"]
     assert stream.result["total_cost_usd"] == 0.31
+    assert [t.cost for t in stream.turns] == [0.0006, 0.0001, 0.0001, None] and stream.calls_cost == pytest.approx(0.0008)
+    assert cr.parse_stream([]).calls_cost is None
 
 
 def test_cache_hit_rate_and_the_calls_where_the_cache_went_cold():
@@ -179,6 +188,7 @@ def test_the_child_environment_carries_no_secret_and_points_at_the_workspace(tmp
     assert env["ANTHROPIC_AUTH_TOKEN"] == cr.PLACEHOLDER and env["ANTHROPIC_API_KEY"] == ""
     assert env["ANTHROPIC_BASE_URL"] == "https://openrouter.ai/api" and env["CLAUDE_CONFIG_DIR"] == str(tmp_path / "cfg")
     assert env["PYTHONPATH"] == str(tmp_path / "src")
+    assert env["ANTHROPIC_SMALL_FAST_MODEL"] == env["ANTHROPIC_DEFAULT_HAIKU_MODEL"] == cr.MODEL, "no helper call goes to Claude"
     secrets = [k for k in env if cr.SECRET_NAME.search(k)]
     assert secrets == ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"], "only the placeholder and the empty key"
     assert cr.test_env(tmp_path, base)["PYTHONPATH"] == str(tmp_path / "src") and "GH_TOKEN" not in cr.test_env(tmp_path, base)
@@ -188,7 +198,7 @@ def test_the_command_runs_deepseek_with_edits_accepted_and_a_narrow_shell_and_no
     cmd = cr.claude_command("do it", max_turns=7)
     assert cmd[:3] == ["claude", "-p", "do it"] and cmd[cmd.index("--model") + 1] == cr.MODEL
     assert cmd[cmd.index("--permission-mode") + 1] == "acceptEdits" and cmd[cmd.index("--max-turns") + 1] == "7"
-    assert "--dangerously-skip-permissions" not in cmd
+    assert "--dangerously-skip-permissions" not in cmd and "--include-partial-messages" in cmd
     allowed = cmd[cmd.index("--allowedTools") + 1].split(",")
     assert [a for a in allowed if a.startswith("Bash")] == ["Bash(python3 -m pytest:*)", "Bash(python -m pytest:*)", "Bash(ls:*)",
                                                             "Bash(git diff:*)", "Bash(git status:*)"]
