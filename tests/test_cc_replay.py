@@ -263,3 +263,37 @@ def test_the_place_where_two_system_prompts_differ_is_found_with_text_around_it(
     assert change["before"] == " /tmp/ccr-a1\nDate: 2" and change["after"] == " /tmp/ccr-b2\nDate: 2"
     assert 0 < change["share_same"] < 1 and cr.system_change(now, now) is None
     assert cr.system_change("abc", "abcdef")["offset"] == 3
+
+
+# ---------------------------------------------------------------- another model, effort and hints
+
+
+@needs_history
+def test_the_task_names_the_files_to_change_only_with_hints():
+    plain = cr.task_prompt("5a72aeb")
+    helped = cr.task_prompt("5a72aeb", hints=True)
+    assert "tests/test_served_by.py" in plain and "edited these files" not in plain
+    assert helped.startswith(plain) and helped.endswith(
+        "The original change edited these files: src/aisdk/contract/__init__.py, src/aisdk/contract/events.py, src/aisdk/core/runner.py.")
+
+
+def test_the_command_and_environment_take_another_model(tmp_path):
+    cmd = cr.claude_command("do it", 5, model="openai/gpt-6-luna")
+    assert cmd[cmd.index("--model") + 1] == "openai/gpt-6-luna"
+    env = cr.claude_env(tmp_path, tmp_path / "c", {"PATH": "/bin"}, base_url="http://127.0.0.1:9", model="openai/gpt-6-luna")
+    assert env["ANTHROPIC_SMALL_FAST_MODEL"] == env["ANTHROPIC_DEFAULT_HAIKU_MODEL"] == "openai/gpt-6-luna"
+    assert cr.claude_command("x")[cr.claude_command("x").index("--model") + 1] == cr.MODEL
+
+
+def test_a_variant_s_gateway_pins_the_host_and_adds_the_effort(tmp_path):
+    gateway = cr.gateway_for("openai/gpt-6-luna", "openai/flex", "low", tmp_path / "l.jsonl")
+    (route,) = gateway.config.routes
+    assert (route.match, route.hosts, route.body) == ("openai/gpt-6-luna", ("openai/flex",), {"reasoning": {"effort": "low"}})
+    assert gateway.config.host == "127.0.0.1" and gateway.ledger.path == tmp_path / "l.jsonl"
+    assert cr.gateway_for("m", "h", None, tmp_path / "x.jsonl").config.routes[0].body == {}
+
+
+def test_variant_labels_and_the_variant_needs_model_host_and_out():
+    assert cr.variant_label("e9c3961", "low", True) == "e9c3961:low+hints" and cr.variant_label("e9c3961", None, False) == "e9c3961:default"
+    with pytest.raises(SystemExit):
+        cr.main(["--model", "openai/gpt-6-luna"])
