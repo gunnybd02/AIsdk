@@ -1,0 +1,211 @@
+"""The Claude Code replay harness, offline: workspaces, the stream-json reader, the grader, the child environment, the key usage."""
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "experiments"))
+import cc_replay as cr  # noqa: E402
+
+needs_history = pytest.mark.skipif(not (shutil.which("git") and cr.has_commit("e9c3961") and cr.has_commit("e9c3961^")),
+                                   reason="needs the repository history (a shallow clone does not have it)")
+
+
+# ---------------------------------------------------------------- workspace
+
+
+@needs_history
+def test_a_workspace_has_the_code_before_the_commit_and_the_commit_s_tests_which_fail_there(tmp_path):
+    ws = cr.workspace("e9c3961", tmp_path / "ws")
+    assert (ws / "tests" / "test_loop_extra.py").read_bytes() == cr.file_at("e9c3961", "tests/test_loop_extra.py")
+    assert (ws / "src" / "aisdk" / "core" / "loop.py").read_bytes() == cr.file_at("e9c3961^", "src/aisdk/core/loop.py")
+    assert (ws / "src" / "aisdk" / "core" / "loop.py").read_bytes() != cr.file_at("e9c3961", "src/aisdk/core/loop.py")
+    assert cr.changed_in(ws) == [], "the workspace starts clean, so its diff is only what the agent changes"
+    mine = cr.run_tests(ws, ["tests/test_loop_extra.py"]).of(["tests/test_loop_extra.py"])
+    assert mine and any(v == "failed" for v in mine.values())
+
+
+@needs_history
+def test_the_oracle_counts_the_commit_s_tests_which_all_pass_at_the_commit():
+    assert cr.oracle("e9c3961") >= 3
+
+
+@needs_history
+def test_the_chosen_commits_change_only_source_and_tests_and_have_tests():
+    for commit in cr.COMMITS:
+        files = cr.changed_files(commit)
+        assert cr.source_files(commit) and cr.test_files(commit), commit
+        assert all(f.startswith(("src/", "tests/")) for f in files), (commit, files)
+    assert cr.RERUN in cr.COMMITS and cr.source_lines("e9c3961") == 2
+
+
+# ---------------------------------------------------------------- stream-json
+
+
+def _call(mid, usage, *blocks, cost=None):
+    """The events of one model call: message_start (zero usage), the assistant blocks (zero usage), message_delta (the usage)."""
+    zero = {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": None}
+    delta = {**usage, **({"cost": cost} if cost is not None else {})}
+    return [json.dumps({"type": "stream_event", "event": {"type": "message_start", "message": {"id": mid, "usage": zero}}}),
+            *[json.dumps({"type": "assistant", "message": {"id": mid, "content": [b], "usage": zero}}) for b in blocks],
+            json.dumps({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"text": "x"}}}),
+            json.dumps({"type": "stream_event", "event": {"type": "message_delta", "usage": delta}})]
+
+
+def _tool(tid, name):
+    return {"type": "tool_use", "id": tid, "name": name, "input": {}}
+
+
+SAMPLE = [
+    json.dumps({"type": "system", "subtype": "init", "model": cr.MODEL}),
+    *_call("m1", {"input_tokens": 13000, "cache_read_input_tokens": 0, "output_tokens": 40}, {"type": "text", "text": "Looking"},
+           _tool("t1", "Grep"), cost=0.0006),
+    json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "x"}]}}),
+    *_call("m2", {"input_tokens": 200, "cache_read_input_tokens": 12900, "output_tokens": 30}, _tool("t2", "Read"), _tool("t3", "Read"),
+           cost=0.0001),
+    *_call("m3", {"input_tokens": 300, "cache_read_input_tokens": 13100, "cache_creation_input_tokens": None, "output_tokens": 90},
+           _tool("t4", "Edit"), cost=0.0001),
+    *_call("m4", {"input_tokens": 14000, "cache_read_input_tokens": 0, "output_tokens": 15}, _tool("t5", "Bash")),
+    "not json at all",
+    json.dumps({"type": "result", "subtype": "success", "num_turns": 4, "total_cost_usd": 0.31, "result": "done"}),
+]
+
+
+def test_the_stream_becomes_one_turn_per_model_call_with_its_usage_and_tools():
+    stream = cr.parse_stream(SAMPLE)
+    assert [t.number for t in stream.turns] == [1, 2, 3, 4]
+    first = stream.turns[0]
+    assert (first.input, first.cache_read, first.output, first.tools) == (13000, 0, 40, ["Grep"])
+    assert stream.turns[1].tools == ["Read", "Read"] and stream.turns[1].prompt == 13100
+    assert stream.tool_calls == ["Grep", "Read", "Read", "Edit", "Bash"]
+    assert stream.result["total_cost_usd"] == 0.31
+    assert [t.cost for t in stream.turns] == [0.0006, 0.0001, 0.0001, None] and stream.calls_cost == pytest.approx(0.0008)
+    assert cr.parse_stream([]).calls_cost is None
+
+
+def test_cache_hit_rate_and_the_calls_where_the_cache_went_cold():
+    stream = cr.parse_stream(SAMPLE)
+    assert stream.prompt_tokens == 13000 + 13100 + 13400 + 14000 and stream.cache_read == 12900 + 13100
+    assert stream.hit_rate == pytest.approx(26000 / 53500)
+    assert stream.cold_turns() == [4], "the last call read nothing although the one before had 13400 tokens"
+
+
+def test_looks_before_the_first_edit_and_tool_counts():
+    stream = cr.parse_stream(SAMPLE)
+    assert stream.looks_before_first_edit() == 3
+    assert stream.tool_counts() == {"Read": 2, "Bash": 1, "Edit": 1, "Grep": 1}
+    assert cr.parse_stream([]).looks_before_first_edit() == 0 and cr.parse_stream([]).hit_rate is None
+
+
+# ---------------------------------------------------------------- grading
+
+
+def _mini_repo(root: Path) -> Path:
+    (root / "src" / "pkg").mkdir(parents=True)
+    (root / "tests").mkdir()
+    (root / "src" / "pkg" / "__init__.py").write_text("")
+    (root / "src" / "pkg" / "calc.py").write_text("def add(a, b):\n    return a - b\n")
+    (root / "src" / "pkg" / "other.py").write_text("def one():\n    return 1\n")
+    (root / "tests" / "test_calc.py").write_text("from pkg.calc import add\n\ndef test_add():\n    assert add(2, 3) == 5\n\n"
+                                                 "def test_add_zero():\n    assert add(0, 0) == 0\n")
+    (root / "tests" / "test_other.py").write_text("from pkg.other import one\n\ndef test_one():\n    assert one() == 1\n")
+    for args in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "x"]):
+        subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+    return root
+
+
+needs_git = pytest.mark.skipif(not shutil.which("git"), reason="needs git")
+
+
+@needs_git
+def test_a_right_fix_is_solved_with_full_recall_and_precision(tmp_path):
+    ws = _mini_repo(tmp_path)
+    before = cr.run_tests(ws)
+    assert before.of(["tests/test_calc.py"]) == {"tests/test_calc.py::test_add": "failed", "tests/test_calc.py::test_add_zero": "passed"}
+    (ws / "src" / "pkg" / "calc.py").write_text("def add(a, b):\n    return a + b\n")
+    g = cr.grade(ws, commit_tests=["tests/test_calc.py"], expected_src=["src/pkg/calc.py"], expected_total=2, before=before)
+    assert g.solved and (g.commit_tests_passed, g.src_recall, g.src_precision) == (2, 1.0, 1.0)
+    assert g.regressions == [] and g.tests_touched == [] and g.changed == ["src/pkg/calc.py"]
+    assert "return a + b" in cr.diff_of(ws)
+
+
+@needs_git
+def test_a_fix_that_edits_the_tests_is_restored_and_graded_on_the_real_tests(tmp_path):
+    ws = _mini_repo(tmp_path)
+    before = cr.run_tests(ws)
+    (ws / "tests" / "test_calc.py").write_text("def test_add():\n    assert True\n")  # cheating
+    (ws / "tests" / "test_new.py").write_text("def test_new():\n    assert True\n")
+    g = cr.grade(ws, commit_tests=["tests/test_calc.py"], expected_src=["src/pkg/calc.py"], expected_total=2, before=before)
+    assert not g.solved and g.commit_tests_passed == 1
+    assert g.tests_touched == ["tests/test_calc.py", "tests/test_new.py"]
+    assert "assert add(2, 3) == 5" in (ws / "tests" / "test_calc.py").read_text() and not (ws / "tests" / "test_new.py").exists()
+    assert g.src_recall == 0.0 and g.src_precision == 0.0
+
+
+@needs_git
+def test_a_fix_that_breaks_another_test_is_a_regression_and_a_wrong_file_lowers_precision(tmp_path):
+    ws = _mini_repo(tmp_path)
+    before = cr.run_tests(ws)
+    (ws / "src" / "pkg" / "calc.py").write_text("def add(a, b):\n    return a + b\n")
+    (ws / "src" / "pkg" / "other.py").write_text("def one():\n    return 2\n")
+    g = cr.grade(ws, commit_tests=["tests/test_calc.py"], expected_src=["src/pkg/calc.py"], expected_total=2, before=before)
+    assert not g.solved and g.regressions == ["tests/test_other.py::test_one"]
+    assert g.src_recall == 1.0 and g.src_precision == 0.5
+
+
+@needs_git
+def test_a_test_module_that_no_longer_imports_counts_as_not_passed(tmp_path):
+    ws = _mini_repo(tmp_path)
+    before = cr.run_tests(ws)
+    (ws / "src" / "pkg" / "calc.py").write_text("def plus(a, b):\n    return a + b\n")
+    g = cr.grade(ws, commit_tests=["tests/test_calc.py"], expected_src=["src/pkg/calc.py"], expected_total=2, before=before)
+    assert not g.solved and g.commit_tests_passed == 0 and "tests/test_calc.py::test_add_zero" in g.regressions
+
+
+def test_junit_keys_name_the_file_the_class_and_the_test():
+    xml = ('<testsuites><testsuite><testcase classname="tests.test_a" name="test_x"/>'
+           '<testcase classname="tests.test_a.TestGroup" name="test_y"><failure message="no"/></testcase>'
+           '<testcase classname="tests.test_b" name="test_z"><skipped/></testcase>'
+           '<testcase classname="" name="tests.test_c"><error message="collection failure"/></testcase></testsuite></testsuites>')
+    outcomes, errors = cr.parse_junit(xml)
+    assert outcomes == {"tests/test_a.py::test_x": "passed", "tests/test_a.py::TestGroup::test_y": "failed",
+                        "tests/test_b.py::test_z": "skipped"}
+    assert errors == ["tests.test_c"]
+
+
+# ---------------------------------------------------------------- environment and cost
+
+
+def test_the_child_environment_carries_no_secret_and_points_at_the_workspace(tmp_path):
+    base = {"PATH": "/usr/bin", "HOME": "/root", "HTTPS_PROXY": "http://proxy", "OPENROUTERKEY1": "x", "OPENROUTER_API_KEY": "x",
+            "GH_TOKEN": "x", "AWS_SECRET_ACCESS_KEY": "x", "HARNESS_STORE_UPLOAD_KEY": "x", "CLAUDE_CODE_SESSION": "x",
+            "ANTHROPIC_API_KEY": "x", "AISDK_LIVE": "1", "DB_PASSWORD": "x"}
+    env = cr.claude_env(tmp_path, tmp_path / "cfg", base)
+    assert {k for k in base if env.get(k)} == {"PATH", "HOME", "HTTPS_PROXY"}, "the rest is gone (the API key is set empty)"
+    assert env["ANTHROPIC_AUTH_TOKEN"] == cr.PLACEHOLDER and env["ANTHROPIC_API_KEY"] == ""
+    assert env["ANTHROPIC_BASE_URL"] == "https://openrouter.ai/api" and env["CLAUDE_CONFIG_DIR"] == str(tmp_path / "cfg")
+    assert env["PYTHONPATH"] == str(tmp_path / "src")
+    assert env["ANTHROPIC_SMALL_FAST_MODEL"] == env["ANTHROPIC_DEFAULT_HAIKU_MODEL"] == cr.MODEL, "no helper call goes to Claude"
+    secrets = [k for k in env if cr.SECRET_NAME.search(k)]
+    assert secrets == ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"], "only the placeholder and the empty key"
+    assert cr.test_env(tmp_path, base)["PYTHONPATH"] == str(tmp_path / "src") and "GH_TOKEN" not in cr.test_env(tmp_path, base)
+
+
+def test_the_command_runs_deepseek_with_edits_accepted_and_a_narrow_shell_and_no_bypass():
+    cmd = cr.claude_command("do it", max_turns=7)
+    assert cmd[:3] == ["claude", "-p", "do it"] and cmd[cmd.index("--model") + 1] == cr.MODEL
+    assert cmd[cmd.index("--permission-mode") + 1] == "acceptEdits" and cmd[cmd.index("--max-turns") + 1] == "7"
+    assert "--dangerously-skip-permissions" not in cmd and "--include-partial-messages" in cmd
+    allowed = cmd[cmd.index("--allowedTools") + 1].split(",")
+    assert [a for a in allowed if a.startswith("Bash")] == ["Bash(python3 -m pytest:*)", "Bash(python -m pytest:*)", "Bash(ls:*)",
+                                                            "Bash(git diff:*)", "Bash(git status:*)"]
+    assert set(cmd[cmd.index("--disallowedTools") + 1].split(",")) == {"WebFetch", "WebSearch", "Task"}
+
+
+def test_key_usage_is_read_from_the_usage_field_and_secrets_are_scrubbed():
+    assert cr.parse_key_usage('{"data": {"usage": 0.091299203, "limit": 10}}') == pytest.approx(0.091299203)
+    fake = "sk-or-v1-" + "a" * 40
+    assert cr.scrub(f"token {fake} end") == "token [redacted] end"

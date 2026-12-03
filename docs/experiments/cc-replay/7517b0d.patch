@@ -1,0 +1,133 @@
+diff --git a/src/aisdk/core/fallback.py b/src/aisdk/core/fallback.py
+new file mode 100644
+index 0000000..62702cb
+--- /dev/null
++++ b/src/aisdk/core/fallback.py
+@@ -0,0 +1,46 @@
++"""Fallback: when a model gives up, the next model of the chain takes over.
++
++The chain is a list of model strings. The model of the request is always tried first; every later model is tried once,
++in order, and a model named twice is tried once. A call that fails for a reason another model could suffer from too
++(an invalid request) is not handed on; every other ``ModelError`` moves the call to the next model.
++
++The middleware only changes the ``model`` of the request for the model it is trying, so the rest of the request, and
++the response, stay whatever the pipeline above sees. It emits a ``ModelFallback`` event at every hand-over.
++"""
++from typing import Sequence
++
++from aisdk.contract.errors import InvalidRequestError, ModelError
++from aisdk.contract.events import ModelFallback
++from aisdk.core.pipeline import Handler, emit
++
++
++def _describe(error: BaseException) -> str:
++    return f"{type(error).__name__}: {error}"
++
++
++class FallbackMiddleware:
++    """A model-call hook that hands a failed call to the next model of a chain.
++
++    Args:
++        chain: the models to try after the one of the request, in order.
++    """
++
++    def __init__(self, chain: Sequence[str]) -> None:
++        self._chain = tuple(chain)
++
++    async def __call__(self, request: object, nxt: Handler) -> object:
++        models: list[str] = []
++        for model in (request.model, *self._chain):
++            if model not in models:
++                models.append(model)
++        for index, model in enumerate(models):
++            attempt = request if model == request.model else request.model_copy(update={"model": model})
++            try:
++                return await nxt(attempt)
++            except InvalidRequestError:
++                raise
++            except ModelError as error:
++                if index == len(models) - 1:
++                    raise
++                emit(ModelFallback(from_model=model, to_model=models[index + 1], reason=_describe(error)))
++        raise AssertionError("the fallback chain is empty")  # pragma: no cover - models has at least the request
+diff --git a/src/aisdk/core/retry.py b/src/aisdk/core/retry.py
+new file mode 100644
+index 0000000..336d798
+--- /dev/null
++++ b/src/aisdk/core/retry.py
+@@ -0,0 +1,75 @@
++"""Retry: try a failed model call again with a growing pause, a time limit, and respect for the provider's wishes.
++
++A retry can only fix an error that is temporary. ``ModelError.retryable`` says which errors those are: a rate limit,
++a server failure and a timeout are tried again; a refused credential or an invalid request is not. An error that is not
++a ``ModelError`` at all is a bug, not a bad turn, and is raised at once.
++
++The pause starts at ``base_delay_s`` and doubles for every attempt, never passing ``max_delay_s``. When the provider
++says how long to wait with ``retry_after``, that is used instead. A random jitter between half and all of the pause
++spreads retries of many callers out; a test can pass its own ``jitter`` to make the pause exact.
++"""
++import asyncio
++import random
++from typing import Callable, Optional
++
++from aisdk.contract.config import RetryConfig
++from aisdk.contract.errors import ModelError, ModelTimeoutError
++from aisdk.contract.events import Retrying
++from aisdk.core.pipeline import Handler, emit
++from aisdk.ports.clock import Clock
++
++
++def _default_jitter() -> float:
++    """A factor between half and one, so a pause never shrinks below half of the backoff."""
++    return random.uniform(0.5, 1.0)
++
++
++def _describe(error: BaseException) -> str:
++    return f"{type(error).__name__}: {error}"
++
++
++class RetryMiddleware:
++    """A model-call hook that tries again when a temporary error is the reason the call failed.
++
++    Args:
++        config: how many attempts, how long to wait, and how long one call may take.
++        clock: the clock; a test passes a fake one, so retries do not really wait.
++        jitter: a callable returning the factor applied to the pause. It defaults to a random factor between 0.5 and 1.
++    """
++
++    def __init__(self, config: RetryConfig, clock: Clock,
++                 jitter: Optional[Callable[[], float]] = None) -> None:
++        self._config = config
++        self._clock = clock
++        self._jitter = jitter or _default_jitter
++
++    async def __call__(self, request: object, nxt: Handler) -> object:
++        attempt = 0
++        while True:
++            attempt += 1
++            try:
++                return await self._call(nxt, request)
++            except ModelError as error:
++                if not error.retryable or attempt >= self._config.max_attempts:
++                    raise
++                delay = self._delay(error, attempt)
++                emit(Retrying(attempt=attempt, delay_s=delay, error=_describe(error)))
++                await self._clock.sleep(delay)
++
++    async def _call(self, nxt: Handler, request: object) -> object:
++        """One attempt, cut off when ``timeout_s`` says so."""
++        timeout = self._config.timeout_s
++        if timeout is None:
++            return await nxt(request)
++        try:
++            return await asyncio.wait_for(nxt(request), timeout)
++        except asyncio.TimeoutError:
++            raise ModelTimeoutError(f"the model call took longer than {timeout}s") from None
++
++    def _delay(self, error: ModelError, attempt: int) -> float:
++        """How long to wait after failed attempt number ``attempt`` (starting at 1)."""
++        if error.retry_after is not None:
++            delay = error.retry_after
++        else:
++            delay = self._config.base_delay_s * (2 ** (attempt - 1)) * self._jitter()
++        return min(delay, self._config.max_delay_s)

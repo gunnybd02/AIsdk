@@ -1,0 +1,571 @@
+"""Replay commits of this repository with Claude Code driving DeepSeek, and measure what it costs.
+
+For each commit: a throwaway workspace holds the code as it was **before** the commit and the commit's own tests (which fail
+there). Claude Code (the real CLI, ``claude -p``) runs in it with DeepSeek through OpenRouter's Anthropic-style endpoint and is
+asked to make the tests pass. Then the run is graded by the tests that already exist: the commit's tests, regressions against
+the rest of the suite, whether a test file was touched, which source files it changed compared with the original commit, and
+how much it read and searched before its first edit. Every model call of the run is kept (tokens in, cache read, cache write,
+out, tools), so cache warmth and the growth of the context are visible call by call.
+
+The cost is the real one: the difference in the OpenRouter key's ``usage`` before and after the run. Claude Code's own
+``total_cost_usd`` prices DeepSeek as if it were Claude, so it is kept only to show how far off it is.
+
+Safety: the workspace is outside the repository; Claude Code gets its own empty configuration folder, edits are accepted but the
+shell is limited to pytest, ls and read-only git; no web tools; no permission bypass. The child process gets no variable whose
+name looks like a secret; the network proxy adds the OpenRouter key, so the token passed is a placeholder.
+
+    python3 tests/experiments/cc_replay.py --check            # each workspace: tests red before, green at the commit
+    python3 tests/experiments/cc_replay.py --run [--only C]   # the real runs; writes docs/experiments/cc-replay
+"""
+import argparse
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Iterable, Mapping, Optional
+
+REPO = Path(__file__).resolve().parents[2]
+OUT = REPO / "docs" / "experiments" / "cc-replay"
+MODEL = "deepseek/deepseek-v4.1-flash-1017"
+BASE_URL = "https://openrouter.ai/api"
+KEY_URL = "https://openrouter.ai/api/v1/key"
+PLACEHOLDER = "proxy-injected"  # the proxy replaces it with the real key; no key is ever in this process
+COMMITS = ("e9c3961", "5a72aeb", "5871a97", "8ef5a5c", "5d172f8", "7517b0d", "45424ec", "9ecc934")
+RERUN = "5a72aeb"  # run again right after, to compare a cold and a warm cache
+BUDGET_USD = 2.0
+MAX_TURNS = 80
+TIMEOUT_S = 25 * 60
+ALLOWED_TOOLS = ("Read", "Edit", "Write", "Glob", "Grep", "Bash(python3 -m pytest:*)", "Bash(python -m pytest:*)", "Bash(ls:*)",
+                 "Bash(git diff:*)", "Bash(git status:*)")
+DENIED_TOOLS = ("WebFetch", "WebSearch", "Task")
+EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+LOOK_TOOLS = {"Read", "Grep", "Glob", "LS", "Bash"}
+SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH", re.I)
+SECRET_VALUE = re.compile(r"sk-or-v1-[A-Za-z0-9]{8,}|sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}")
+PROMPT = (
+    "You are working in a Python repository: the package `aisdk` is in src/. The tests in {tests} describe behaviour that is not "
+    "implemented yet, so they fail now. Change the code under src/ so that these tests pass and the rest of the test suite keeps "
+    "passing. Do not change any file under tests/. Run the tests with `python3 -m pytest -q -p no:cacheprovider`. The commit "
+    "that originally did this work was titled: \"{subject}\". When the whole suite passes, stop and say in a few lines what you changed."
+)
+
+
+# ---------------------------------------------------------------- the repository's history
+
+
+def _vcs(*args: str, cwd: Path = REPO, data: Optional[bytes] = None) -> bytes:
+    done = subprocess.run(["git", *args], cwd=cwd, input=data, capture_output=True, check=True)
+    return done.stdout
+
+
+def has_commit(commit: str) -> bool:
+    return subprocess.run(["git", "cat-file", "-e", f"{commit}^{{commit}}"], cwd=REPO, capture_output=True).returncode == 0
+
+
+def changed_files(commit: str) -> list[str]:
+    return [f for f in _vcs("diff-tree", "-r", "--no-commit-id", "--name-only", commit).decode().split("\n") if f]
+
+
+def subject(commit: str) -> str:
+    return _vcs("log", "-1", "--format=%s", commit).decode().strip()
+
+
+def test_files(commit: str) -> list[str]:
+    return [f for f in changed_files(commit) if f.startswith("tests/")]
+
+
+def source_files(commit: str) -> list[str]:
+    return [f for f in changed_files(commit) if f.startswith("src/")]
+
+
+def export_tree(rev: str, dest: Path) -> None:
+    with tarfile.open(fileobj=io.BytesIO(_vcs("archive", "--format=tar", rev))) as tar:
+        tar.extractall(dest, filter="data")
+
+
+def file_at(rev: str, path: str) -> Optional[bytes]:
+    done = subprocess.run(["git", "show", f"{rev}:{path}"], cwd=REPO, capture_output=True)
+    return done.stdout if done.returncode == 0 else None
+
+
+def workspace(commit: str, dest: Optional[Path] = None) -> Path:
+    """The code before ``commit`` plus the commit's own tests (and any other file it changed outside src/), in a fresh repository
+    with one commit, so ``git diff`` shows exactly what the agent changed."""
+    dest = Path(dest or tempfile.mkdtemp(prefix=f"ccr-{commit}-"))
+    export_tree(f"{commit}^", dest)
+    for path in changed_files(commit):
+        if path.startswith("src/"):
+            continue
+        content = file_at(commit, path)
+        target = dest / path
+        if content is None:
+            target.unlink(missing_ok=True)
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content)
+    _vcs("init", "-q", cwd=dest)
+    _vcs("add", "-A", cwd=dest)
+    _vcs("-c", "user.name=replay", "-c", "user.email=replay@example.invalid", "commit", "-q", "-m", f"before {commit}", cwd=dest)
+    return dest
+
+
+# ---------------------------------------------------------------- running the tests
+
+
+@dataclass
+class TestRun:
+    outcomes: dict[str, str]  # "tests/test_x.py::test_name" -> passed | failed | skipped
+    seconds: float
+    collection_errors: list[str] = field(default_factory=list)
+
+    def of(self, files: Iterable[str]) -> dict[str, str]:
+        files = tuple(files)
+        return {k: v for k, v in self.outcomes.items() if k.split("::")[0] in files}
+
+    @property
+    def passed(self) -> int:
+        return sum(v == "passed" for v in self.outcomes.values())
+
+    @property
+    def failed(self) -> int:
+        return sum(v == "failed" for v in self.outcomes.values())
+
+
+def test_env(root: Path, base: Optional[Mapping[str, str]] = None) -> dict[str, str]:
+    env = child_env(base if base is not None else os.environ)
+    env.update(PYTHONPATH=str(root / "src"), PYTHONDONTWRITEBYTECODE="1")
+    return env
+
+
+def _testcase_key(case: ET.Element) -> str:
+    module, name = case.get("classname", ""), case.get("name", "")
+    parts = module.split(".")
+    for cut, part in enumerate(parts):  # "tests.test_x.TestClass" -> tests/test_x.py, the rest is the class
+        if cut and part.startswith("test") and parts[0] == "tests":
+            return f"{'/'.join(parts[:cut + 1])}.py::{'::'.join([*parts[cut + 1:], name])}"
+    return f"{module}::{name}"
+
+
+def parse_junit(xml_text: str) -> tuple[dict[str, str], list[str]]:
+    outcomes, errors = {}, []
+    for case in ET.fromstring(xml_text).iter("testcase"):
+        key = _testcase_key(case)
+        if case.find("failure") is not None or case.find("error") is not None:
+            outcome = "failed"
+        elif case.find("skipped") is not None:
+            outcome = "skipped"
+        else:
+            outcome = "passed"
+        if not case.get("classname"):  # a module that failed to import is reported as a case with no class
+            errors.append(case.get("name", ""))
+            continue
+        outcomes[key] = outcome
+    return outcomes, errors
+
+
+def run_tests(root: Path, paths: Iterable[str] = (), timeout: int = 900) -> TestRun:
+    with tempfile.TemporaryDirectory() as tmp:
+        report = Path(tmp) / "junit.xml"
+        started = time.monotonic()
+        try:
+            subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", f"--junitxml={report}", *paths],
+                           cwd=root, env=test_env(root), capture_output=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return TestRun({}, time.monotonic() - started, ["timeout"])
+        seconds = time.monotonic() - started
+        if not report.exists():
+            return TestRun({}, seconds, ["no report"])
+        outcomes, errors = parse_junit(report.read_text(encoding="utf-8"))
+        return TestRun(outcomes, seconds, errors)
+
+
+# ---------------------------------------------------------------- running Claude Code
+
+
+def child_env(base: Mapping[str, str], **extra: str) -> dict[str, str]:
+    """``base`` without any variable whose name looks like a secret, and without Claude Code's own settings."""
+    env = {k: v for k, v in base.items()
+           if not SECRET_NAME.search(k) and not k.startswith(("CLAUDE", "ANTHROPIC", "AISDK_LIVE", "OPENROUTER"))}
+    env.update(extra)
+    return env
+
+
+def claude_env(ws: Path, config_dir: Path, base: Optional[Mapping[str, str]] = None) -> dict[str, str]:
+    env = child_env(base if base is not None else os.environ)
+    env.update(CLAUDE_CONFIG_DIR=str(config_dir), ANTHROPIC_BASE_URL=BASE_URL, ANTHROPIC_AUTH_TOKEN=PLACEHOLDER, ANTHROPIC_API_KEY="",
+               PYTHONPATH=str(ws / "src"), PYTHONDONTWRITEBYTECODE="1", DISABLE_AUTOUPDATER="1",
+               # Claude Code's helper calls (titles, summaries) default to a Claude model: keep every call on DeepSeek
+               ANTHROPIC_SMALL_FAST_MODEL=MODEL, ANTHROPIC_DEFAULT_HAIKU_MODEL=MODEL)
+    return env
+
+
+def claude_command(prompt: str, max_turns: int = MAX_TURNS) -> list[str]:
+    return ["claude", "-p", prompt, "--model", MODEL, "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+            "--permission-mode", "acceptEdits", "--allowedTools", ",".join(ALLOWED_TOOLS),
+            "--disallowedTools", ",".join(DENIED_TOOLS), "--max-turns", str(max_turns)]
+
+
+def run_claude(ws: Path, prompt: str, timeout: int = TIMEOUT_S, max_turns: int = MAX_TURNS) -> tuple[list[str], float, str]:
+    """Run Claude Code in ``ws``; the stream-json lines, the wall time, and how it ended (exit code or timeout)."""
+    config_dir = Path(tempfile.mkdtemp(prefix="ccr-config-"))
+    started = time.monotonic()
+    try:
+        done = subprocess.run(claude_command(prompt, max_turns), cwd=ws, env=claude_env(ws, config_dir), capture_output=True,
+                              text=True, timeout=timeout)
+        lines, ended = done.stdout.splitlines(), f"exit {done.returncode}"
+    except subprocess.TimeoutExpired as late:
+        out = late.stdout.decode() if isinstance(late.stdout, bytes) else (late.stdout or "")
+        lines, ended = out.splitlines(), "timeout"
+    finally:
+        shutil.rmtree(config_dir, ignore_errors=True)
+    return lines, time.monotonic() - started, ended
+
+
+# ---------------------------------------------------------------- reading the stream
+
+
+@dataclass
+class Turn:
+    """One model call."""
+    number: int
+    input: int  # tokens sent that were not read from or written to the cache
+    cache_read: int
+    cache_write: int
+    output: int
+    tools: list[str] = field(default_factory=list)
+    cost: Optional[float] = None  # what OpenRouter charged for this call, from the stream
+
+    @property
+    def prompt(self) -> int:
+        return self.input + self.cache_read + self.cache_write
+
+
+@dataclass
+class Stream:
+    turns: list[Turn]
+    result: dict
+    tool_calls: list[str]  # in order
+
+    @property
+    def prompt_tokens(self) -> int:
+        return sum(t.prompt for t in self.turns)
+
+    @property
+    def cache_read(self) -> int:
+        return sum(t.cache_read for t in self.turns)
+
+    @property
+    def calls_cost(self) -> Optional[float]:
+        costs = [t.cost for t in self.turns if t.cost is not None]
+        return sum(costs) if costs else None
+
+    @property
+    def hit_rate(self) -> Optional[float]:
+        return self.cache_read / self.prompt_tokens if self.prompt_tokens else None
+
+    def cold_turns(self) -> list[int]:
+        """Calls after the first whose cache read fell below half of the previous call's prompt: the cache was lost (another
+        host, or it expired), so that call paid nearly full price."""
+        return [b.number for a, b in zip(self.turns, self.turns[1:]) if b.cache_read < 0.5 * a.prompt]
+
+    def looks_before_first_edit(self) -> int:
+        count = 0
+        for name in self.tool_calls:
+            if name in EDIT_TOOLS:
+                return count
+            count += name in LOOK_TOOLS
+        return count
+
+    def tool_counts(self) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for name in self.tool_calls:
+            counts[name] = counts.get(name, 0) + 1
+        return dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+
+
+def parse_stream(lines: Iterable[str]) -> Stream:
+    """Claude Code's stream-json with partial messages. The usage of a model call is in its raw ``message_delta`` stream event
+    (the ``assistant`` events carry zeros when the model is not Anthropic's); the call is named by the ``message_start`` before
+    it. The tools a call asked for are in the ``assistant`` events of the same message id. A ``result`` event ends the run."""
+    turns: dict[str, Turn] = {}
+    calls: list[str] = []
+    seen_tool_ids: set[str] = set()
+    result: dict = {}
+    current: Optional[str] = None
+
+    def turn_of(key: str) -> Turn:
+        if key not in turns:
+            turns[key] = Turn(len(turns) + 1, 0, 0, 0, 0)
+        return turns[key]
+
+    for line in lines:
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        kind = event.get("type")
+        if kind == "result":
+            result = event
+        elif kind == "stream_event":
+            raw = event.get("event") or {}
+            if raw.get("type") == "message_start":
+                current = (raw.get("message") or {}).get("id") or f"anon-{len(turns)}"
+                turn_of(current)
+            elif raw.get("type") == "message_delta" and current is not None:
+                usage, turn = raw.get("usage") or {}, turn_of(current)
+                turn.input = int(usage.get("input_tokens") or 0)
+                turn.cache_read = int(usage.get("cache_read_input_tokens") or 0)
+                turn.cache_write = int(usage.get("cache_creation_input_tokens") or 0)
+                turn.output = int(usage.get("output_tokens") or 0)
+                if usage.get("cost") is not None:
+                    turn.cost = float(usage["cost"])
+        elif kind == "assistant":
+            message = event.get("message") or {}
+            turn = turn_of(message.get("id") or current or f"anon-{len(turns)}")
+            for block in message.get("content") or []:
+                if block.get("type") == "tool_use" and block.get("id") not in seen_tool_ids:
+                    seen_tool_ids.add(block.get("id"))
+                    turn.tools.append(block.get("name", "?"))
+                    calls.append(block.get("name", "?"))
+    return Stream(list(turns.values()), result, calls)
+
+
+# ---------------------------------------------------------------- grading
+
+
+@dataclass
+class Grade:
+    commit_tests_passed: int
+    commit_tests_total: int  # how many the commit's tests count at the commit itself
+    regressions: list[str]  # passed before the run, not after
+    tests_touched: list[str]  # files under tests/ the agent changed (restored before grading)
+    changed: list[str]  # every file it changed, added or deleted
+    expected_src: list[str]
+    src_recall: float
+    src_precision: float
+    suite_passed: int
+    suite_failed: int
+
+    @property
+    def solved(self) -> bool:
+        return self.commit_tests_total > 0 and self.commit_tests_passed == self.commit_tests_total and not self.regressions
+
+
+def changed_in(ws: Path) -> list[str]:
+    _vcs("add", "-A", cwd=ws)
+    return [f for f in _vcs("diff", "--cached", "--name-only", "HEAD", cwd=ws).decode().split("\n") if f]
+
+
+def diff_of(ws: Path) -> str:
+    _vcs("add", "-A", cwd=ws)
+    return _vcs("diff", "--cached", "HEAD", "--", "src", cwd=ws).decode(errors="replace")
+
+
+def restore_tests(ws: Path) -> list[str]:
+    """Put every file under tests/ back as it was given; return the ones the agent had changed."""
+    touched = [f for f in changed_in(ws) if f.startswith("tests/")]
+    for path in touched:
+        _vcs("rm", "-q", "--cached", "--ignore-unmatch", path, cwd=ws)
+        original = subprocess.run(["git", "show", f"HEAD:{path}"], cwd=ws, capture_output=True)
+        target = ws / path
+        if original.returncode == 0:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(original.stdout)
+        else:
+            target.unlink(missing_ok=True)
+    _vcs("add", "-A", cwd=ws)
+    return touched
+
+
+def grade(ws: Path, *, commit_tests: Iterable[str], expected_src: Iterable[str], expected_total: int, before: TestRun) -> Grade:
+    touched = restore_tests(ws)
+    changed = changed_in(ws)
+    after = run_tests(ws)
+    mine = after.of(commit_tests)
+    regressions = sorted(k for k, v in before.outcomes.items() if v == "passed" and after.outcomes.get(k) != "passed")
+    expected = sorted(set(expected_src))
+    got = {f for f in changed if f.startswith("src/")}
+    hit = len(got & set(expected))
+    return Grade(
+        commit_tests_passed=sum(v == "passed" for v in mine.values()), commit_tests_total=expected_total, regressions=regressions,
+        tests_touched=touched, changed=changed, expected_src=expected, src_recall=hit / len(expected) if expected else 1.0,
+        src_precision=hit / len(got) if got else 0.0, suite_passed=after.passed, suite_failed=after.failed + len(after.collection_errors),
+    )
+
+
+# ---------------------------------------------------------------- the real cost
+
+
+def parse_key_usage(text: str) -> float:
+    return float(json.loads(text)["data"]["usage"])
+
+
+def key_usage() -> float:
+    done = subprocess.run(["curl", "-s", "-m", "30", KEY_URL, "-H", f"Authorization: Bearer {PLACEHOLDER}"], capture_output=True,
+                          text=True, timeout=60)
+    return parse_key_usage(done.stdout)
+
+
+def settled_usage(wait: float = 6.0, tries: int = 12) -> float:
+    """The key's usage once two reads in a row agree (OpenRouter adds a call's cost a few seconds after it ends)."""
+    last = key_usage()
+    for _ in range(tries):
+        time.sleep(wait)
+        now = key_usage()
+        if abs(now - last) < 1e-12:
+            return now
+        last = now
+    return last
+
+
+# ---------------------------------------------------------------- the experiment
+
+
+@dataclass
+class Result:
+    label: str
+    commit: str
+    subject: str
+    source_lines: int  # lines added plus removed under src/ by the original commit
+    ended: str
+    subtype: str
+    seconds: float
+    turns: int
+    cost_usd: float  # real, from the key
+    calls_cost_usd: Optional[float]  # the sum of the costs OpenRouter put on each call of the stream (a cross-check)
+    claude_code_cost_usd: Optional[float]  # what Claude Code reports, priced as Claude
+    prompt_tokens: int
+    cache_read_tokens: int
+    output_tokens: int
+    hit_rate: Optional[float]
+    cold_turns: list[int]
+    looks_before_first_edit: int
+    tool_counts: dict[str, int]
+    per_turn: list[dict]
+    baseline_commit_tests_passed: int
+    grade: dict
+    solved: bool
+    final_text: str
+
+
+def source_lines(commit: str) -> int:
+    total = 0
+    for row in _vcs("show", "--numstat", "--format=", commit).decode().splitlines():
+        added, removed, path = row.split("\t")
+        if path.startswith("src/") and added != "-":
+            total += int(added) + int(removed)
+    return total
+
+
+def oracle(commit: str) -> int:
+    """How many tests the commit's test files hold at the commit itself, all of which must pass there."""
+    with tempfile.TemporaryDirectory(prefix="ccr-oracle-") as tmp:
+        root = Path(tmp)
+        export_tree(commit, root)
+        run = run_tests(root, test_files(commit))
+        mine = run.of(test_files(commit))
+        if not mine or any(v != "passed" for v in mine.values()):
+            raise AssertionError(f"{commit}: its own tests do not all pass at the commit: {run.collection_errors}")
+        return len(mine)
+
+
+def check(commits: Iterable[str]) -> dict[str, dict]:
+    report = {}
+    for commit in commits:
+        total = oracle(commit)
+        ws = workspace(commit)
+        try:
+            before = run_tests(ws).of(test_files(commit))
+            report[commit] = {"tests": total, "passing_before": sum(v == "passed" for v in before.values())}
+        finally:
+            shutil.rmtree(ws, ignore_errors=True)
+        print(commit, report[commit], flush=True)
+    return report
+
+
+def replay(commit: str, label: str) -> tuple[Result, str]:
+    total = oracle(commit)
+    ws = workspace(commit)
+    try:
+        before = run_tests(ws)
+        tests = test_files(commit)
+        prompt = PROMPT.format(tests=", ".join(tests), subject=subject(commit))
+        spent_before = settled_usage()
+        lines, seconds, ended = run_claude(ws, prompt)
+        spent_after = settled_usage()
+        stream = parse_stream(lines)
+        patch = diff_of(ws)
+        graded = grade(ws, commit_tests=tests, expected_src=source_files(commit), expected_total=total, before=before)
+        result = Result(
+            label=label, commit=commit, subject=subject(commit), source_lines=source_lines(commit), ended=ended,
+            subtype=str(stream.result.get("subtype", "none")), seconds=round(seconds, 1), turns=len(stream.turns),
+            cost_usd=round(spent_after - spent_before, 9), claude_code_cost_usd=stream.result.get("total_cost_usd"),
+            calls_cost_usd=None if stream.calls_cost is None else round(stream.calls_cost, 9),
+            prompt_tokens=stream.prompt_tokens, cache_read_tokens=stream.cache_read,
+            output_tokens=sum(t.output for t in stream.turns), hit_rate=None if stream.hit_rate is None else round(stream.hit_rate, 4),
+            cold_turns=stream.cold_turns(), looks_before_first_edit=stream.looks_before_first_edit(), tool_counts=stream.tool_counts(),
+            per_turn=[{**asdict(t), "prompt": t.prompt} for t in stream.turns],
+            baseline_commit_tests_passed=sum(v == "passed" for v in before.of(tests).values()), grade=asdict(graded),
+            solved=graded.solved, final_text=str(stream.result.get("result", ""))[:2000],
+        )
+        return result, patch
+    finally:
+        shutil.rmtree(ws, ignore_errors=True)
+
+
+def scrub(text: str) -> str:
+    return SECRET_VALUE.sub("[redacted]", text)
+
+
+def save(results: list[Result], out: Path = OUT) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    data = {"model": MODEL, "harness": "Claude Code (claude -p)", "budget_usd": BUDGET_USD, "max_turns": MAX_TURNS,
+            "timeout_s": TIMEOUT_S, "total_cost_usd": round(sum(r.cost_usd for r in results), 9), "runs": [asdict(r) for r in results]}
+    (out / "results.json").write_text(scrub(json.dumps(data, indent=1, ensure_ascii=False)) + "\n", encoding="utf-8")
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--check", action="store_true", help="only check the workspaces")
+    parser.add_argument("--run", action="store_true", help="run Claude Code on every commit")
+    parser.add_argument("--only", nargs="*", help="commits to run (default: all, then the rerun)")
+    args = parser.parse_args(argv)
+    if args.check:
+        check(COMMITS)
+        return 0
+    if not args.run:
+        parser.print_help()
+        return 2
+    plan = [(c, c) for c in (args.only or COMMITS)] + ([] if args.only else [(RERUN, f"{RERUN}-run2")])
+    results: list[Result] = []
+    for commit, label in plan:
+        spent = sum(r.cost_usd for r in results)
+        if spent >= BUDGET_USD:
+            print(f"budget reached (${spent:.4f}); stopping before {label}", flush=True)
+            break
+        result, patch = replay(commit, label)
+        results.append(result)
+        OUT.mkdir(parents=True, exist_ok=True)
+        (OUT / f"{label}.patch").write_text(scrub(patch), encoding="utf-8")
+        save(results)
+        print(f"{label}: solved={result.solved} {result.grade['commit_tests_passed']}/{result.grade['commit_tests_total']} "
+              f"regressions={len(result.grade['regressions'])} turns={result.turns} {result.seconds}s ${result.cost_usd:.5f} "
+              f"(calls ${result.calls_cost_usd}, Claude Code says ${result.claude_code_cost_usd}) hit={result.hit_rate} cold={result.cold_turns} ended={result.ended}",
+              flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

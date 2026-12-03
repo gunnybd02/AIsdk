@@ -1,0 +1,111 @@
+diff --git a/src/aisdk/contract/__init__.py b/src/aisdk/contract/__init__.py
+index a1ad5f8..d0a2d88 100644
+--- a/src/aisdk/contract/__init__.py
++++ b/src/aisdk/contract/__init__.py
+@@ -15,7 +15,8 @@ from aisdk.contract.config import (
+ from aisdk.contract.events import (
+     AnswerTruncated, ApprovalDecided, ApprovalRequested, BudgetExceeded, ContextCompacted, Event, EventBase,
+     MemoryRecalled, ModelFallback, ModelRequested, ModelResponded, PolicyDecided, Retrying, RunFinished, RunResult,
+-    RunStarted, ResultStop, RunPaused, RunResumed, SessionLoaded, TextDelta, ToolCallDelta, ToolRequested, ToolReturned,
++    RunStarted, ResultStop, RunPaused, RunResumed, ServedByChanged, SessionLoaded, TextDelta, ToolCallDelta,
++    ToolRequested, ToolReturned,
+ )
+ from aisdk.contract.durable import PendingApproval, RunCheckpoint, RunStatus
+ from aisdk.contract.memory import MemoryItem, Session
+@@ -32,13 +33,14 @@ __all__ = [
+     "McpServerConfig", "PolicyConfig", "PolicyRule", "ToolSearchConfig", "ContextConfig", "InstructionsConfig",
+     "MemoryConfig", "SessionConfig", "ContextCompacted", "MemoryRecalled", "SessionLoaded", "MemoryItem", "Session",
+     "DurableConfig", "PendingApproval", "RunCheckpoint", "RunStatus", "RunPaused", "RunResumed", "ResultStop",
+-    "AnswerTruncated",
++    "AnswerTruncated", "ServedByChanged",
+ ]
+ 
+ _MODELS: tuple[type[BaseModel], ...] = (
+     AgentConfig, Budget, CacheConfig, RetryConfig, Message, TextPart, ToolCallPart, ToolResultPart, ModelRequest,
+     ModelResponse, StreamChunk, ToolSpec, Usage, Price, RunResult, RunStarted, ModelRequested, TextDelta,
+-    ToolCallDelta, ModelResponded, AnswerTruncated, Retrying, ModelFallback, ToolRequested, ToolReturned, BudgetExceeded,
++    ToolCallDelta, ModelResponded, ServedByChanged, AnswerTruncated, Retrying, ModelFallback, ToolRequested, ToolReturned,
++    BudgetExceeded,
+     RunFinished, PolicyRule, PolicyConfig, McpServerConfig, ToolSearchConfig, PolicyDecided, ApprovalRequested,
+     ApprovalDecided, SessionConfig, ContextConfig, MemoryConfig, InstructionsConfig, SessionLoaded, ContextCompacted,
+     MemoryRecalled, MemoryItem, Session, DurableConfig, PendingApproval, RunCheckpoint, RunPaused, RunResumed,
+diff --git a/src/aisdk/contract/events.py b/src/aisdk/contract/events.py
+index 03e5ae8..06aecc5 100644
+--- a/src/aisdk/contract/events.py
++++ b/src/aisdk/contract/events.py
+@@ -69,6 +69,15 @@ class ModelResponded(EventBase):
+     usage: Usage
+ 
+ 
++class ServedByChanged(EventBase):
++    """Another host answered than the one before: that call most likely lost the prompt cache."""
++
++    type: Literal["served_by_changed"] = "served_by_changed"
++    step: int
++    before: str
++    after: str
++
++
+ class AnswerTruncated(EventBase):
+     """An answer stopped at ``max_tokens``, so it may end in the middle. ``step`` is the model call that was cut and
+     ``continuing`` says whether the agent asks the model to go on."""
+@@ -217,7 +226,8 @@ class RunFinished(EventBase):
+ 
+ Event = Annotated[
+     Union[
+-        RunStarted, ModelRequested, TextDelta, ToolCallDelta, ModelResponded, AnswerTruncated, Retrying, ModelFallback,
++        RunStarted, ModelRequested, TextDelta, ToolCallDelta, ModelResponded, ServedByChanged, AnswerTruncated,
++        Retrying, ModelFallback,
+         ToolRequested, ToolReturned, BudgetExceeded, RunFinished, PolicyDecided, ApprovalRequested, ApprovalDecided,
+         SessionLoaded, ContextCompacted, MemoryRecalled, RunResumed, RunPaused,
+     ],
+diff --git a/src/aisdk/core/runner.py b/src/aisdk/core/runner.py
+index 87e43fa..e7ec62a 100644
+--- a/src/aisdk/core/runner.py
++++ b/src/aisdk/core/runner.py
+@@ -14,7 +14,7 @@ from aisdk.contract.durable import PendingApproval, RunCheckpoint
+ from aisdk.contract.errors import ConfigError, ServerError, ToolError
+ from aisdk.contract.events import (
+     AnswerTruncated, BudgetExceeded, Event, ModelRequested, ModelResponded, RunFinished, RunPaused, RunResult,
+-    RunResumed, RunStarted, TextDelta, ToolCallDelta, ToolRequested, ToolReturned,
++    RunResumed, RunStarted, ServedByChanged, TextDelta, ToolCallDelta, ToolRequested, ToolReturned,
+ )
+ from aisdk.contract.messages import Message, TextPart, ToolCallPart, ToolResultPart
+ from aisdk.contract.model import ModelRequest, ModelResponse, ToolSpec, split_model
+@@ -172,6 +172,16 @@ def _last_user_text(task: Sequence[Message]) -> str:
+     return ""
+ 
+ 
++def _last_served_by(messages: Sequence[Message]) -> Optional[str]:
++    """The host that answered the last answer of a conversation, if one recorded it."""
++    for message in reversed(messages):
++        if message.role == "assistant":
++            served_by = message.extra.get("served_by")
++            if served_by:
++                return served_by
++    return None
++
++
+ class Runner:
+     """Runs one agent. It holds the setup; every call to ``run`` or ``stream`` is a new run with its own state."""
+ 
+@@ -269,6 +279,7 @@ class Runner:
+             journal.snapshot = state
+             await journal.save()
+         cut: Optional[tuple[int, int]] = None  # the step and the output tokens of an answer cut at max_tokens
++        served_by = _last_served_by(state.messages)  # who answered last, before this run's first answer
+         while True:
+             holder.state = state
+             effect = effects[0]
+@@ -307,6 +318,11 @@ class Runner:
+                     response: ModelResponse = outcome.value
+                     yield publish(ModelResponded(step=effect.step, model=response.model,
+                                                  stop_reason=response.stop_reason, usage=response.usage))
++                    served = response.extra.get("served_by")
++                    if served:
++                        if served_by is not None and served_by != served:
++                            yield publish(ServedByChanged(step=effect.step, before=served_by, after=served))
++                        served_by = served
+                     inp = ModelReturned(response=response, now=self._clock.now())
+                     if response.stop_reason == "max_tokens":
+                         cut = (effect.step, response.usage.output_tokens)

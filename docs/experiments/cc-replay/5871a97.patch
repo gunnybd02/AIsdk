@@ -1,0 +1,98 @@
+diff --git a/src/aisdk/adapters/openai_compat.py b/src/aisdk/adapters/openai_compat.py
+index e0e7e94..302d3d3 100644
+--- a/src/aisdk/adapters/openai_compat.py
++++ b/src/aisdk/adapters/openai_compat.py
+@@ -15,7 +15,8 @@ Options (``AgentConfig.provider_options["openrouter"]``, or the ``options`` argu
+ ``allow_fallbacks``, ``sort``, ``require_parameters``, ``data_collection`` (the OpenRouter ``provider`` object, by key);
+ ``provider`` (a whole ``provider`` object, merged under those keys); ``reasoning`` (``True``, or an object such as
+ ``{"effort": "low"}``); ``usage`` (ask OpenRouter for ``cost`` in the usage, default true for OpenRouter); ``body`` (more
+-fields for the request body). A misspelt option is a ``ConfigError``, not a silent no-op.
++fields for the request body); ``prompt_cache_key`` (send ``ModelRequest.cache_key`` as ``prompt_cache_key``, default true
++for OpenRouter and OpenAI, false elsewhere). A misspelt option is a ``ConfigError``, not a silent no-op.
+ """
+ import json
+ import os
+@@ -36,7 +37,8 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1"
+ OPENAI_URL = "https://api.openai.com/v1"
+ 
+ _ROUTING_KEYS = ("only", "order", "ignore", "allow_fallbacks", "sort", "require_parameters", "data_collection")
+-_KNOWN_OPTIONS = {*_ROUTING_KEYS, "provider", "reasoning", "usage", "body"}
++_KNOWN_OPTIONS = {*_ROUTING_KEYS, "provider", "reasoning", "usage", "body", "prompt_cache_key"}
++_DEFAULT_CACHE_KEY_PROVIDERS = ("openai", "openrouter")
+ _STOP: Mapping[str, StopReason] = {"stop": "end_turn", "tool_calls": "tool_use", "function_call": "tool_use",
+                                    "length": "max_tokens"}
+ 
+@@ -169,19 +171,41 @@ class OpenAICompatProvider:
+     def _text(parts: Sequence[Part]) -> str:
+         return "".join(p.text for p in parts if isinstance(p, TextPart))
+ 
++    @staticmethod
++    def _mark(request: ModelRequest) -> dict[str, Any]:
++        """The cache_control object OpenRouter documents; the lifetime is sent only when it is one hour."""
++        mark: dict[str, Any] = {"type": "ephemeral"}
++        if request.cache_ttl == "1h":
++            mark["ttl"] = "1h"
++        return mark
++
++    def _text_content(self, request: ModelRequest, parts: Sequence[TextPart]) -> Any:
++        """The joined string when nothing is marked, else the parts as text blocks, marks where they were asked for."""
++        if any(p.cache_breakpoint for p in parts):
++            blocks: list[dict[str, Any]] = []
++            for part in parts:
++                block: dict[str, Any] = {"type": "text", "text": part.text}
++                if part.cache_breakpoint:
++                    block["cache_control"] = self._mark(request)
++                blocks.append(block)
++            return blocks
++        return self._text(parts)
++
+     def _messages(self, request: ModelRequest) -> list[dict[str, Any]]:
+         out: list[dict[str, Any]] = []
+-        system = self._text(request.system)
++        system = self._text_content(request, request.system) if request.system else ""
+         if system:
+             out.append({"role": "system", "content": system})
+         for message in request.messages:
+-            out.extend(self._message(message))
++            out.extend(self._message(request, message))
+         return out
+ 
+-    def _message(self, message: Message) -> list[dict[str, Any]]:
+-        text = self._text(message.content)
++    def _message(self, request: ModelRequest, message: Message) -> list[dict[str, Any]]:
++        text_parts = tuple(p for p in message.content if isinstance(p, TextPart))
++        text = self._text(text_parts)
+         if message.role == "assistant":
+-            entry: dict[str, Any] = {"role": "assistant", "content": text or None}
++            entry: dict[str, Any] = {"role": "assistant",
++                                     "content": self._text_content(request, text_parts) if text else None}
+             calls = [p for p in message.content if isinstance(p, ToolCallPart)]
+             if calls:
+                 entry["tool_calls"] = [{"id": c.id, "type": "function",
+@@ -190,15 +214,23 @@ class OpenAICompatProvider:
+             if message.extra.get("reasoning_details"):
+                 entry["reasoning_details"] = message.extra["reasoning_details"]  # back as it came, not one character changed
+             return [entry] if (text or calls or "reasoning_details" in entry) else []
+-        entries = [{"role": "tool", "tool_call_id": p.call_id, "content": p.content}
+-                   for p in message.content if isinstance(p, ToolResultPart)]
++        entries: list[dict[str, Any]] = []
++        for part in message.content:
++            if isinstance(part, ToolResultPart):
++                content: Any = part.content
++                if part.cache_breakpoint:
++                    content = [{"type": "text", "text": part.content, "cache_control": self._mark(request)}]
++                entries.append({"role": "tool", "tool_call_id": part.call_id, "content": content})
+         if text:
+-            entries.append({"role": "user", "content": text})
++            entries.append({"role": "user", "content": self._text_content(request, text_parts)})
+         return entries
+ 
+     def _body(self, request: ModelRequest, *, stream: bool) -> dict[str, Any]:
+         body: dict[str, Any] = {"model": split_model(request.model)[1], "messages": self._messages(request),
+                                 "max_tokens": request.max_tokens}
++        send_key = self._options.get("prompt_cache_key", self.provider_id in _DEFAULT_CACHE_KEY_PROVIDERS)
++        if request.cache_key and send_key:
++            body["prompt_cache_key"] = request.cache_key
+         if request.tools:
+             body["tools"] = [{"type": "function", "function": {
+                 "name": t.name, **({"description": t.description} if t.description else {}), "parameters": t.input_schema}}

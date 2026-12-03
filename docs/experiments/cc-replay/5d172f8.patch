@@ -1,0 +1,130 @@
+diff --git a/src/aisdk/core/pause.py b/src/aisdk/core/pause.py
+new file mode 100644
+index 0000000..2caf2cc
+--- /dev/null
++++ b/src/aisdk/core/pause.py
+@@ -0,0 +1,40 @@
++"""The approver that pauses a run instead of waiting, and the signal it raises to do so.
++
++A durable run cannot keep a process alive while a person thinks. ``DeferringApprover`` answers from the decisions
++carried into the resumed run; for a call with no decision it raises ``PauseRequested`` so the runner saves the run as
++paused and returns. A decision is ``True`` or ``False`` (a plain answer, attributed to the resume) or a full
++``ApprovalDecision``, whose reason and ``by`` are kept as they are.
++"""
++from typing import Mapping, Union
++
++from aisdk.ports.approval import ApprovalDecision, ApprovalRequest
++
++Answer = Union[bool, ApprovalDecision]
++
++
++class PauseRequested(Exception):
++    """A tool call has no decision yet: the run must be saved as paused and this call shown to a person."""
++
++    def __init__(self, call_id: str, reason: str = "") -> None:
++        self.call_id = call_id
++        self.reason = reason
++        detail = f": {reason}" if reason else ""
++        super().__init__(f"approval is needed for {call_id}{detail}")
++
++
++class DeferringApprover:
++    """An approver that answers from decisions made earlier and pauses the run on any other call."""
++
++    def __init__(self, decisions: Mapping[str, Answer] = frozenset()) -> None:
++        self._decisions = dict(decisions)
++
++    async def ask(self, request: ApprovalRequest) -> ApprovalDecision:
++        """Use the decision kept for this call, or raise ``PauseRequested`` if there is none."""
++        if request.call_id not in self._decisions:
++            raise PauseRequested(request.call_id, request.reason)
++        answer = self._decisions[request.call_id]
++        if isinstance(answer, ApprovalDecision):
++            return answer
++        if answer:
++            return ApprovalDecision(approved=True, by="resume")
++        return ApprovalDecision(approved=False, reason="refused when the run was resumed", by="resume")
+diff --git a/src/aisdk/core/resume.py b/src/aisdk/core/resume.py
+new file mode 100644
+index 0000000..43419f4
+--- /dev/null
++++ b/src/aisdk/core/resume.py
+@@ -0,0 +1,78 @@
++"""Working out what a resumed run does next.
++
++A checkpoint holds the messages of a run and the journal of the assistant message that was in progress: which tool calls
++already have a result, and which had begun but left none. ``plan_resume`` reads that journal and says what the run should
++do: call the model, run more tools, or not run at all because the run was already over.
++
++It is pure: it reads its inputs and changes none of them.
++"""
++from dataclasses import dataclass, field
++from typing import Iterable, Literal, Mapping
++
++from aisdk.contract.messages import Message, ToolCallPart, ToolResultPart
++
++# What the model reads for a call that began and left no result: it knows the effect is unknown.
++UNFINISHED = "the call did not finish before the run ended"
++
++PlanKind = Literal["model", "tools", "finished"]
++Unfinished = Literal["fail", "rerun"]
++
++
++@dataclass(frozen=True)
++class ResumePlan:
++    """What to do next with a checkpoint.
++
++    ``kind`` is ``model`` (ask the model), ``tools`` (run the calls in ``to_run``, the results of ``known`` are already
++    settled) or ``finished`` (the last message is a final answer). ``skipped`` counts calls that already had a result and
++    were not run again, ``rerun`` those run again after starting with no result, ``failed`` those closed with an error.
++    """
++
++    kind: PlanKind
++    calls: tuple[ToolCallPart, ...] = ()
++    to_run: tuple[ToolCallPart, ...] = ()
++    known: Mapping[str, ToolResultPart] = field(default_factory=dict)
++    skipped: int = 0
++    rerun: int = 0
++    failed: int = 0
++
++
++def plan_resume(
++    messages: Iterable[Message],
++    done_results: Mapping[str, ToolResultPart],
++    started: Iterable[str],
++    unfinished: Unfinished = "fail",
++) -> ResumePlan:
++    """Read the tail of ``messages`` and the journal, and say what the resumed run does next.
++
++    An assistant message with tool calls is the batch in progress: a call with a result is skipped, a call that began
++    with no result is closed with an error (``unfinished="fail"``) or run again (``unfinished="rerun"``), and a call that
++    never began runs. Any other tail means the model is asked again, or, after a final answer, that the run is over.
++    """
++    messages = tuple(messages)
++    if not messages:
++        return ResumePlan(kind="model")
++    last = messages[-1]
++    calls = last.tool_calls if last.role == "assistant" else ()
++    if not calls:
++        return ResumePlan(kind="finished" if last.role == "assistant" else "model")
++
++    began = set(started)
++    known: dict[str, ToolResultPart] = {}
++    to_run: list[ToolCallPart] = []
++    skipped = rerun = failed = 0
++    for call in calls:
++        if call.id in done_results:
++            known[call.id] = done_results[call.id]
++            skipped += 1
++        elif call.id in began:
++            if unfinished == "rerun":
++                to_run.append(call)
++                rerun += 1
++            else:
++                known[call.id] = ToolResultPart(call_id=call.id, content=UNFINISHED, is_error=True)
++                failed += 1
++        else:
++            to_run.append(call)
++
++    return ResumePlan(kind="tools", calls=calls, to_run=tuple(to_run), known=known, skipped=skipped, rerun=rerun,
++                      failed=failed)

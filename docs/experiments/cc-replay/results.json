@@ -1,0 +1,2851 @@
+{
+ "model": "deepseek/deepseek-v4.1-flash-1017",
+ "harness": "Claude Code (claude -p)",
+ "budget_usd": 2.0,
+ "max_turns": 80,
+ "timeout_s": 1500,
+ "total_cost_usd": 0.123855425,
+ "runs": [
+  {
+   "label": "e9c3961",
+   "commit": "e9c3961",
+   "subject": "Slice 5 step 2: the loop keeps the extra data of a model answer in the assistant message",
+   "source_lines": 2,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 36.9,
+   "turns": 6,
+   "cost_usd": 0.001429292,
+   "calls_cost_usd": 0.00154257,
+   "claude_code_cost_usd": 0.1038768,
+   "prompt_tokens": 89808,
+   "cache_read_tokens": 72704,
+   "output_tokens": 1046,
+   "hit_rate": 0.8095,
+   "cold_turns": [],
+   "looks_before_first_edit": 5,
+   "tool_counts": {
+    "Bash": 5,
+    "Edit": 1,
+    "Read": 1
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 11232,
+     "cache_read": 0,
+     "cache_write": 0,
+     "output": 171,
+     "tools": [
+      "Bash",
+      "Bash"
+     ],
+     "cost": 0.0007179678,
+     "prompt": 11232
+    },
+    {
+     "number": 2,
+     "input": 1552,
+     "cache_read": 11136,
+     "cache_write": 0,
+     "output": 180,
+     "tools": [
+      "Bash",
+      "Bash"
+     ],
+     "cost": 0.00017872272,
+     "prompt": 12688
+    },
+    {
+     "number": 3,
+     "input": 3324,
+     "cache_read": 12672,
+     "cache_write": 0,
+     "output": 290,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.00032121144,
+     "prompt": 15996
+    },
+    {
+     "number": 4,
+     "input": 567,
+     "cache_read": 15872,
+     "cache_write": 0,
+     "output": 146,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00012418164,
+     "prompt": 16439
+    },
+    {
+     "number": 5,
+     "input": 259,
+     "cache_read": 16384,
+     "cache_write": 0,
+     "output": 78,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 8.721108e-05,
+     "prompt": 16643
+    },
+    {
+     "number": 6,
+     "input": 170,
+     "cache_read": 16640,
+     "cache_write": 0,
+     "output": 181,
+     "tools": [],
+     "cost": 0.0001132758,
+     "prompt": 16810
+    }
+   ],
+   "baseline_commit_tests_passed": 1,
+   "grade": {
+    "commit_tests_passed": 6,
+    "commit_tests_total": 6,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/loop.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/loop.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 703,
+    "suite_failed": 0
+   },
+   "solved": true,
+   "final_text": "All 703 tests pass.\n\n**What I changed:** in `src/aisdk/core/loop.py`, when the loop receives a model answer it now builds the assistant `Message` with `extra=dict(response.extra)` — a copy of the response's extra data, so reasoning details and similar provider data travel with the message.\n\nThe session store, checkpoint/run store, and request-building paths already serialize and resend `Message.extra`; they were only missing the data because the loop dropped it when constructing the assistant message."
+  },
+  {
+   "label": "5a72aeb",
+   "commit": "5a72aeb",
+   "subject": "Slice 8 step 3: ServedByChanged when the host that answers changes",
+   "source_lines": 28,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 156.5,
+   "turns": 42,
+   "cost_usd": 0.029679388,
+   "calls_cost_usd": 0.032135767,
+   "claude_code_cost_usd": 0.9833144000000001,
+   "prompt_tokens": 2108702,
+   "cache_read_tokens": 2054272,
+   "output_tokens": 17737,
+   "hit_rate": 0.9742,
+   "cold_turns": [],
+   "looks_before_first_edit": 20,
+   "tool_counts": {
+    "Bash": 38,
+    "Read": 15,
+    "Edit": 9,
+    "Write": 4,
+    "Grep": 1
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 11228,
+     "cache_read": 0,
+     "cache_write": 0,
+     "output": 178,
+     "tools": [
+      "Bash",
+      "Read"
+     ],
+     "cost": 0.002305017,
+     "prompt": 11228
+    },
+    {
+     "number": 2,
+     "input": 2435,
+     "cache_read": 11392,
+     "cache_write": 0,
+     "output": 186,
+     "tools": [
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000657690462,
+     "prompt": 13827
+    },
+    {
+     "number": 3,
+     "input": 8265,
+     "cache_read": 13952,
+     "cache_write": 0,
+     "output": 247,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.001840160322,
+     "prompt": 22217
+    },
+    {
+     "number": 4,
+     "input": 9306,
+     "cache_read": 22400,
+     "cache_write": 0,
+     "output": 1339,
+     "tools": [
+      "Read",
+      "Read",
+      "Bash"
+     ],
+     "cost": 0.0029169855,
+     "prompt": 31706
+    },
+    {
+     "number": 5,
+     "input": 3199,
+     "cache_read": 32896,
+     "cache_write": 0,
+     "output": 222,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000916006806,
+     "prompt": 36095
+    },
+    {
+     "number": 6,
+     "input": 329,
+     "cache_read": 36224,
+     "cache_write": 0,
+     "output": 716,
+     "tools": [
+      "Bash",
+      "Bash"
+     ],
+     "cost": 0.000756269514,
+     "prompt": 36553
+    },
+    {
+     "number": 7,
+     "input": 1230,
+     "cache_read": 37248,
+     "cache_write": 0,
+     "output": 203,
+     "tools": [
+      "Bash",
+      "Read"
+     ],
+     "cost": 0.000538022628,
+     "prompt": 38478
+    },
+    {
+     "number": 8,
+     "input": 863,
+     "cache_read": 38656,
+     "cache_write": 0,
+     "output": 139,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000423188766,
+     "prompt": 39519
+    },
+    {
+     "number": 9,
+     "input": 647,
+     "cache_read": 39552,
+     "cache_write": 0,
+     "output": 223,
+     "tools": [
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000449814222,
+     "prompt": 40199
+    },
+    {
+     "number": 10,
+     "input": 983,
+     "cache_read": 40320,
+     "cache_write": 0,
+     "output": 1690,
+     "tools": [
+      "Edit",
+      "Edit",
+      "Edit",
+      "Edit",
+      "Edit"
+     ],
+     "cost": 0.00165046167,
+     "prompt": 41303
+    },
+    {
+     "number": 11,
+     "input": 1250,
+     "cache_read": 42112,
+     "cache_write": 0,
+     "output": 1076,
+     "tools": [
+      "Edit",
+      "Edit",
+      "Edit",
+      "Edit"
+     ],
+     "cost": 0.001234794132,
+     "prompt": 43362
+    },
+    {
+     "number": 12,
+     "input": 1205,
+     "cache_read": 43520,
+     "cache_write": 0,
+     "output": 223,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00057285657,
+     "prompt": 44725
+    },
+    {
+     "number": 13,
+     "input": 504,
+     "cache_read": 44928,
+     "cache_write": 0,
+     "output": 228,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000446825808,
+     "prompt": 45432
+    },
+    {
+     "number": 14,
+     "input": 117,
+     "cache_read": 45568,
+     "cache_write": 0,
+     "output": 282,
+     "tools": [
+      "Bash",
+      "Read"
+     ],
+     "cost": 0.000416285298,
+     "prompt": 45685
+    },
+    {
+     "number": 15,
+     "input": 781,
+     "cache_read": 45952,
+     "cache_write": 0,
+     "output": 307,
+     "tools": [
+      "Bash",
+      "Bash"
+     ],
+     "cost": 0.000565258122,
+     "prompt": 46733
+    },
+    {
+     "number": 16,
+     "input": 736,
+     "cache_read": 46976,
+     "cache_write": 0,
+     "output": 416,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000644694336,
+     "prompt": 47712
+    },
+    {
+     "number": 17,
+     "input": 670,
+     "cache_read": 48000,
+     "cache_write": 0,
+     "output": 354,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0005880303,
+     "prompt": 48670
+    },
+    {
+     "number": 18,
+     "input": 876,
+     "cache_read": 48896,
+     "cache_write": 0,
+     "output": 262,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000560215656,
+     "prompt": 49772
+    },
+    {
+     "number": 19,
+     "input": 129,
+     "cache_read": 49920,
+     "cache_write": 0,
+     "output": 400,
+     "tools": [
+      "Bash",
+      "Bash"
+     ],
+     "cost": 0.00052652457,
+     "prompt": 50049
+    },
+    {
+     "number": 20,
+     "input": 51,
+     "cache_read": 50432,
+     "cache_write": 0,
+     "output": 1145,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.001088732502,
+     "prompt": 50483
+    },
+    {
+     "number": 21,
+     "input": 66,
+     "cache_read": 51584,
+     "cache_write": 0,
+     "output": 194,
+     "tools": [
+      "Write"
+     ],
+     "cost": 0.000361713924,
+     "prompt": 51650
+    },
+    {
+     "number": 22,
+     "input": 46,
+     "cache_read": 51840,
+     "cache_write": 0,
+     "output": 113,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00029629314,
+     "prompt": 51886
+    },
+    {
+     "number": 23,
+     "input": 98,
+     "cache_read": 51968,
+     "cache_write": 0,
+     "output": 490,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000597945348,
+     "prompt": 52066
+    },
+    {
+     "number": 24,
+     "input": 1336,
+     "cache_read": 52480,
+     "cache_write": 0,
+     "output": 226,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00063505728,
+     "prompt": 53816
+    },
+    {
+     "number": 25,
+     "input": 87,
+     "cache_read": 54016,
+     "cache_write": 0,
+     "output": 284,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000444655926,
+     "prompt": 54103
+    },
+    {
+     "number": 26,
+     "input": 203,
+     "cache_read": 54272,
+     "cache_write": 0,
+     "output": 180,
+     "tools": [
+      "Write"
+     ],
+     "cost": 0.000387729342,
+     "prompt": 54475
+    },
+    {
+     "number": 27,
+     "input": 178,
+     "cache_read": 54528,
+     "cache_write": 0,
+     "output": 89,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000313621308,
+     "prompt": 54706
+    },
+    {
+     "number": 28,
+     "input": 5059,
+     "cache_read": 54784,
+     "cache_write": 0,
+     "output": 849,
+     "tools": [
+      "Bash",
+      "Bash"
+     ],
+     "cost": 0.001843758774,
+     "prompt": 59843
+    },
+    {
+     "number": 29,
+     "input": 83,
+     "cache_read": 60672,
+     "cache_write": 0,
+     "output": 189,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000396223542,
+     "prompt": 60755
+    },
+    {
+     "number": 30,
+     "input": 31,
+     "cache_read": 60928,
+     "cache_write": 0,
+     "output": 787,
+     "tools": [
+      "Write"
+     ],
+     "cost": 0.000848948958,
+     "prompt": 60959
+    },
+    {
+     "number": 31,
+     "input": 94,
+     "cache_read": 61696,
+     "cache_write": 0,
+     "output": 96,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000330486156,
+     "prompt": 61790
+    },
+    {
+     "number": 32,
+     "input": 77,
+     "cache_read": 61824,
+     "cache_write": 0,
+     "output": 852,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000911481714,
+     "prompt": 61901
+    },
+    {
+     "number": 33,
+     "input": 231,
+     "cache_read": 62720,
+     "cache_write": 0,
+     "output": 555,
+     "tools": [
+      "Write"
+     ],
+     "cost": 0.00071532747,
+     "prompt": 62951
+    },
+    {
+     "number": 34,
+     "input": 69,
+     "cache_read": 63488,
+     "cache_write": 0,
+     "output": 87,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000325629018,
+     "prompt": 63557
+    },
+    {
+     "number": 35,
+     "input": 101,
+     "cache_read": 63616,
+     "cache_write": 0,
+     "output": 464,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000623420226,
+     "prompt": 63717
+    },
+    {
+     "number": 36,
+     "input": 70,
+     "cache_read": 64128,
+     "cache_write": 0,
+     "output": 170,
+     "tools": [
+      "Bash",
+      "Bash"
+     ],
+     "cost": 0.000392385708,
+     "prompt": 64198
+    },
+    {
+     "number": 37,
+     "input": 205,
+     "cache_read": 64256,
+     "cache_write": 0,
+     "output": 161,
+     "tools": [
+      "Bash",
+      "Bash"
+     ],
+     "cost": 0.000411991866,
+     "prompt": 64461
+    },
+    {
+     "number": 38,
+     "input": 137,
+     "cache_read": 64512,
+     "cache_write": 0,
+     "output": 132,
+     "tools": [
+      "Bash",
+      "Bash"
+     ],
+     "cost": 0.000377459082,
+     "prompt": 64649
+    },
+    {
+     "number": 39,
+     "input": 84,
+     "cache_read": 64768,
+     "cache_write": 0,
+     "output": 131,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000367443648,
+     "prompt": 64852
+    },
+    {
+     "number": 40,
+     "input": 166,
+     "cache_read": 64896,
+     "cache_write": 0,
+     "output": 987,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.001044771156,
+     "prompt": 65062
+    },
+    {
+     "number": 41,
+     "input": 70,
+     "cache_read": 66048,
+     "cache_write": 0,
+     "output": 214,
+     "tools": [
+      "Grep",
+      "Read"
+     ],
+     "cost": 0.000433775628,
+     "prompt": 66118
+    },
+    {
+     "number": 42,
+     "input": 1135,
+     "cache_read": 66304,
+     "cache_write": 0,
+     "output": 651,
+     "tools": [],
+     "cost": 0.000977813694,
+     "prompt": 67439
+    }
+   ],
+   "baseline_commit_tests_passed": 0,
+   "grade": {
+    "commit_tests_passed": 8,
+    "commit_tests_total": 8,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/contract/__init__.py",
+     "src/aisdk/contract/events.py",
+     "src/aisdk/core/runner.py"
+    ],
+    "expected_src": [
+     "src/aisdk/contract/__init__.py",
+     "src/aisdk/contract/events.py",
+     "src/aisdk/core/runner.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 1093,
+    "suite_failed": 1
+   },
+   "solved": true,
+   "final_text": "Implemented and verified.\n\n**Changes (all under `src/`):**\n- `contract/events.py`: added the `ServedByChanged` event (`type=\"served_by_changed\"`, `step`, `before`, `after`) and included it in the `Event` union.\n- `contract/__init__.py`: exported it and added it to the exported schema models.\n- `core/runner.py`: added `_last_served_by()`, seeds the last known host from the conversation (so a session's saved answer counts), and after each `ModelResponded` publishes `ServedByChanged` when a non-empty `extra[\"served_by\"]` differs from the previously seen host. A missing host leaves the last known host unchanged.\n\nAll 8 `tests/test_served_by.py` tests pass, and the suite is 1094 passed / 36 skipped when run in a clean environment. One pre-existing, environment-only failure remains under the exact harness shell: `test_read_only_git_commands_work_on_this_repository` — this sandbox leaks `GIT_CONFIG_COUNT`/`GIT_CONFIG_VALUE_*` without the redacted `GIT_CONFIG_KEY_*`, so plain `git` itself fails with `missing config key GIT_CONFIG_KEY_0`. It is unrelated to these changes (the sandbox also blocks `git diff` for the same reason)."
+  },
+  {
+   "label": "5871a97",
+   "commit": "5871a97",
+   "subject": "Slice 8 step 2: the OpenAI-style adapter writes cache marks and the cache key",
+   "source_lines": 40,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 129.3,
+   "turns": 34,
+   "cost_usd": 0.010446835,
+   "calls_cost_usd": 0.011871627,
+   "claude_code_cost_usd": 0.5576552000000001,
+   "prompt_tokens": 1025026,
+   "cache_read_tokens": 984576,
+   "output_tokens": 9947,
+   "hit_rate": 0.9605,
+   "cold_turns": [],
+   "looks_before_first_edit": 7,
+   "tool_counts": {
+    "Bash": 28,
+    "Edit": 4,
+    "Write": 1
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 11226,
+     "cache_read": 0,
+     "cache_write": 0,
+     "output": 88,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0013754664,
+     "prompt": 11226
+    },
+    {
+     "number": 2,
+     "input": 1981,
+     "cache_read": 11008,
+     "cache_write": 0,
+     "output": 117,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000317096208,
+     "prompt": 12989
+    },
+    {
+     "number": 3,
+     "input": 5409,
+     "cache_read": 12800,
+     "cache_write": 0,
+     "output": 143,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0007409556,
+     "prompt": 18209
+    },
+    {
+     "number": 4,
+     "input": 2356,
+     "cache_read": 18176,
+     "cache_write": 0,
+     "output": 177,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000407189376,
+     "prompt": 20532
+    },
+    {
+     "number": 5,
+     "input": 2968,
+     "cache_read": 20480,
+     "cache_write": 0,
+     "output": 92,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00044497728,
+     "prompt": 23448
+    },
+    {
+     "number": 6,
+     "input": 1591,
+     "cache_read": 23296,
+     "cache_write": 0,
+     "output": 409,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000438718896,
+     "prompt": 24887
+    },
+    {
+     "number": 7,
+     "input": 832,
+     "cache_read": 24832,
+     "cache_write": 0,
+     "output": 663,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000472900032,
+     "prompt": 25664
+    },
+    {
+     "number": 8,
+     "input": 1432,
+     "cache_read": 25600,
+     "cache_write": 0,
+     "output": 1231,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.0008159184,
+     "prompt": 27032
+    },
+    {
+     "number": 9,
+     "input": 1444,
+     "cache_read": 26880,
+     "cache_write": 0,
+     "output": 1372,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00088738848,
+     "prompt": 28324
+    },
+    {
+     "number": 10,
+     "input": 1580,
+     "cache_read": 28160,
+     "cache_write": 0,
+     "output": 303,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00039859776,
+     "prompt": 29740
+    },
+    {
+     "number": 11,
+     "input": 408,
+     "cache_read": 29696,
+     "cache_write": 0,
+     "output": 130,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000180804096,
+     "prompt": 30104
+    },
+    {
+     "number": 12,
+     "input": 308,
+     "cache_read": 29952,
+     "cache_write": 0,
+     "output": 264,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.000233209152,
+     "prompt": 30260
+    },
+    {
+     "number": 13,
+     "input": 377,
+     "cache_read": 30208,
+     "cache_write": 0,
+     "output": 78,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000153627408,
+     "prompt": 30585
+    },
+    {
+     "number": 14,
+     "input": 528,
+     "cache_read": 30464,
+     "cache_write": 0,
+     "output": 181,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000221120064,
+     "prompt": 30992
+    },
+    {
+     "number": 15,
+     "input": 271,
+     "cache_read": 30976,
+     "cache_write": 0,
+     "output": 128,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000166619376,
+     "prompt": 31247
+    },
+    {
+     "number": 16,
+     "input": 168,
+     "cache_read": 31232,
+     "cache_write": 0,
+     "output": 89,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000136458432,
+     "prompt": 31400
+    },
+    {
+     "number": 17,
+     "input": 272,
+     "cache_read": 31232,
+     "cache_write": 0,
+     "output": 86,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000147388032,
+     "prompt": 31504
+    },
+    {
+     "number": 18,
+     "input": 654,
+     "cache_read": 31488,
+     "cache_write": 0,
+     "output": 225,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000259430688,
+     "prompt": 32142
+    },
+    {
+     "number": 19,
+     "input": 448,
+     "cache_read": 32000,
+     "cache_write": 0,
+     "output": 203,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00022572,
+     "prompt": 32448
+    },
+    {
+     "number": 20,
+     "input": 432,
+     "cache_read": 32256,
+     "cache_write": 0,
+     "output": 162,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000204944256,
+     "prompt": 32688
+    },
+    {
+     "number": 21,
+     "input": 360,
+     "cache_read": 32512,
+     "cache_write": 0,
+     "output": 203,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000216482112,
+     "prompt": 32872
+    },
+    {
+     "number": 22,
+     "input": 344,
+     "cache_read": 32768,
+     "cache_write": 0,
+     "output": 241,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000233247168,
+     "prompt": 33112
+    },
+    {
+     "number": 23,
+     "input": 344,
+     "cache_read": 33024,
+     "cache_write": 0,
+     "output": 191,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000210095424,
+     "prompt": 33368
+    },
+    {
+     "number": 24,
+     "input": 364,
+     "cache_read": 33280,
+     "cache_write": 0,
+     "output": 103,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00017126208,
+     "prompt": 33644
+    },
+    {
+     "number": 25,
+     "input": 635,
+     "cache_read": 33536,
+     "cache_write": 0,
+     "output": 394,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000342348336,
+     "prompt": 34171
+    },
+    {
+     "number": 26,
+     "input": 532,
+     "cache_read": 34048,
+     "cache_write": 0,
+     "output": 343,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000307093248,
+     "prompt": 34580
+    },
+    {
+     "number": 27,
+     "input": 394,
+     "cache_read": 34560,
+     "cache_write": 0,
+     "output": 357,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00029856816,
+     "prompt": 34954
+    },
+    {
+     "number": 28,
+     "input": 510,
+     "cache_read": 34816,
+     "cache_write": 0,
+     "output": 240,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000257358816,
+     "prompt": 35326
+    },
+    {
+     "number": 29,
+     "input": 531,
+     "cache_read": 35072,
+     "cache_write": 0,
+     "output": 59,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000174450672,
+     "prompt": 35603
+    },
+    {
+     "number": 30,
+     "input": 93,
+     "cache_read": 35584,
+     "cache_write": 0,
+     "output": 356,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000264767184,
+     "prompt": 35677
+    },
+    {
+     "number": 31,
+     "input": 512,
+     "cache_read": 35584,
+     "cache_write": 0,
+     "output": 389,
+     "tools": [
+      "Write"
+     ],
+     "cost": 0.000330225984,
+     "prompt": 36096
+    },
+    {
+     "number": 32,
+     "input": 430,
+     "cache_read": 36096,
+     "cache_write": 0,
+     "output": 99,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000183892896,
+     "prompt": 36526
+    },
+    {
+     "number": 33,
+     "input": 313,
+     "cache_read": 36352,
+     "cache_write": 0,
+     "output": 331,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000280847952,
+     "prompt": 36665
+    },
+    {
+     "number": 34,
+     "input": 403,
+     "cache_read": 36608,
+     "cache_write": 0,
+     "output": 500,
+     "tools": [],
+     "cost": 0.000372457008,
+     "prompt": 37011
+    }
+   ],
+   "baseline_commit_tests_passed": 4,
+   "grade": {
+    "commit_tests_passed": 13,
+    "commit_tests_total": 13,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/adapters/openai_compat.py"
+    ],
+    "expected_src": [
+     "src/aisdk/adapters/openai_compat.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 1085,
+    "suite_failed": 1
+   },
+   "solved": true,
+   "final_text": "Done. Changes are confined to `src/aisdk/adapters/openai_compat.py`:\n\n- `_message`/`_messages` now render cache marks as OpenRouter/OpenAI-style `cache_control` objects: marked system or user text becomes a list of `{\"type\": \"text\", \"text\": ...}` blocks (only marked parts carry the mark), unmarked content stays a plain joined string, and marked tool results become text-block content while unmarked ones stay strings.\n- Added `_mark`/`_text_content` helpers; `{}` plus `{\"ttl\": \"1h\"}` is sent when `cache_ttl` says so. Tool-definition marks are still ignored (not a documented place).\n- `_body` now sends `request.cache_key` as `prompt_cache_key`, on by default for `openai` and `openrouter`, off elsewhere unless `prompt_cache_key=True`; `prompt_cache_key=False` disables it. Added it to the known options and module docs.\n\nResults: the 13 cache tests pass, and the full suite is `1085 passed, 36 skipped, 1 failed`. The single failure, `tests/test_codetools_server.py::test_read_only_git_commands_work_on_this_repository`, is environmental: every `git` invocation in this session dies with `error: missing config key GIT_CONFIG_KEY_0` (broken `GIT_CONFIG_COUNT` in the shell environment), independent of this change."
+  },
+  {
+   "label": "8ef5a5c",
+   "commit": "8ef5a5c",
+   "subject": "Slice 5 step 4: openrouter and openai presets in the registry, provider options from the configuration",
+   "source_lines": 58,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 133.8,
+   "turns": 22,
+   "cost_usd": 0.007347741,
+   "calls_cost_usd": 0.008027156,
+   "claude_code_cost_usd": 0.5670184,
+   "prompt_tokens": 785102,
+   "cache_read_tokens": 737792,
+   "output_tokens": 11511,
+   "hit_rate": 0.9397,
+   "cold_turns": [],
+   "looks_before_first_edit": 18,
+   "tool_counts": {
+    "Bash": 17,
+    "Read": 9,
+    "Edit": 7
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 11244,
+     "cache_read": 0,
+     "cache_write": 0,
+     "output": 202,
+     "tools": [
+      "Bash",
+      "Bash"
+     ],
+     "cost": 0.000894861,
+     "prompt": 11244
+    },
+    {
+     "number": 2,
+     "input": 2022,
+     "cache_read": 11136,
+     "cache_write": 0,
+     "output": 180,
+     "tools": [
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.00022013046,
+     "prompt": 13158
+    },
+    {
+     "number": 3,
+     "input": 4478,
+     "cache_read": 13056,
+     "cache_write": 0,
+     "output": 137,
+     "tools": [
+      "Read",
+      "Read"
+     ],
+     "cost": 0.00039256866,
+     "prompt": 17534
+    },
+    {
+     "number": 4,
+     "input": 8683,
+     "cache_read": 17408,
+     "cache_write": 0,
+     "output": 693,
+     "tools": [
+      "Read",
+      "Bash"
+     ],
+     "cost": 0.00087638463,
+     "prompt": 26091
+    },
+    {
+     "number": 5,
+     "input": 3274,
+     "cache_read": 25984,
+     "cache_write": 0,
+     "output": 1171,
+     "tools": [
+      "Bash",
+      "Read"
+     ],
+     "cost": 0.00062946774,
+     "prompt": 29258
+    },
+    {
+     "number": 6,
+     "input": 3183,
+     "cache_read": 29184,
+     "cache_write": 0,
+     "output": 229,
+     "tools": [
+      "Bash",
+      "Read",
+      "Bash"
+     ],
+     "cost": 0.00034768899,
+     "prompt": 32367
+    },
+    {
+     "number": 7,
+     "input": 922,
+     "cache_read": 32256,
+     "cache_write": 0,
+     "output": 1269,
+     "tools": [
+      "Bash",
+      "Bash"
+     ],
+     "cost": 0.00049325166,
+     "prompt": 33178
+    },
+    {
+     "number": 8,
+     "input": 2313,
+     "cache_read": 33152,
+     "cache_write": 0,
+     "output": 102,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00025126497,
+     "prompt": 35465
+    },
+    {
+     "number": 9,
+     "input": 128,
+     "cache_read": 35456,
+     "cache_write": 0,
+     "output": 95,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 9.037116e-05,
+     "prompt": 35584
+    },
+    {
+     "number": 10,
+     "input": 259,
+     "cache_read": 35456,
+     "cache_write": 0,
+     "output": 3045,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00097624791,
+     "prompt": 35715
+    },
+    {
+     "number": 11,
+     "input": 3122,
+     "cache_read": 35712,
+     "cache_write": 0,
+     "output": 605,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00046452582,
+     "prompt": 38834
+    },
+    {
+     "number": 12,
+     "input": 712,
+     "cache_read": 38784,
+     "cache_write": 0,
+     "output": 779,
+     "tools": [
+      "Edit",
+      "Edit"
+     ],
+     "cost": 0.00034182324,
+     "prompt": 39496
+    },
+    {
+     "number": 13,
+     "input": 962,
+     "cache_read": 39424,
+     "cache_write": 0,
+     "output": 432,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00025827714,
+     "prompt": 40386
+    },
+    {
+     "number": 14,
+     "input": 556,
+     "cache_read": 40320,
+     "cache_write": 0,
+     "output": 269,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0001810512,
+     "prompt": 40876
+    },
+    {
+     "number": 15,
+     "input": 842,
+     "cache_read": 40832,
+     "cache_write": 0,
+     "output": 457,
+     "tools": [
+      "Bash",
+      "Bash"
+     ],
+     "cost": 0.00025888302,
+     "prompt": 41674
+    },
+    {
+     "number": 16,
+     "input": 1923,
+     "cache_read": 41600,
+     "cache_write": 0,
+     "output": 557,
+     "tools": [
+      "Edit",
+      "Edit"
+     ],
+     "cost": 0.00036998775,
+     "prompt": 43523
+    },
+    {
+     "number": 17,
+     "input": 671,
+     "cache_read": 43520,
+     "cache_write": 0,
+     "output": 628,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00030096495,
+     "prompt": 44191
+    },
+    {
+     "number": 18,
+     "input": 754,
+     "cache_read": 44160,
+     "cache_write": 0,
+     "output": 108,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0001536381,
+     "prompt": 44914
+    },
+    {
+     "number": 19,
+     "input": 259,
+     "cache_read": 44800,
+     "cache_write": 0,
+     "output": 139,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00012704175,
+     "prompt": 45059
+    },
+    {
+     "number": 20,
+     "input": 178,
+     "cache_read": 45056,
+     "cache_write": 0,
+     "output": 77,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00010299366,
+     "prompt": 45234
+    },
+    {
+     "number": 21,
+     "input": 142,
+     "cache_read": 45184,
+     "cache_write": 0,
+     "output": 133,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.00011714274,
+     "prompt": 45326
+    },
+    {
+     "number": 22,
+     "input": 683,
+     "cache_read": 45312,
+     "cache_write": 0,
+     "output": 204,
+     "tools": [],
+     "cost": 0.00017858907,
+     "prompt": 45995
+    }
+   ],
+   "baseline_commit_tests_passed": 5,
+   "grade": {
+    "commit_tests_passed": 17,
+    "commit_tests_total": 17,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/config_loader.py",
+     "src/aisdk/registry.py"
+    ],
+    "expected_src": [
+     "src/aisdk/config_loader.py",
+     "src/aisdk/registry.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 752,
+    "suite_failed": 0
+   },
+   "solved": true,
+   "final_text": "All 752 tests pass.\n\nWhat I changed, all under `src/`:\n\n- `src/aisdk/registry.py`: added `openai` and `openrouter` as built-in presets built on `OpenAICompatProvider` (OpenRouter reads `OPENROUTER_API_KEY` then `OPENROUTERKEY1`; OpenAI reads `OPENAI_API_KEY`). `Registry.create` now accepts optional provider options; the presets split adapter settings (`base_url`, `headers`, `timeout_s`) from request options, refuse an `api_key` in options, and `echo`/`anthropic` reject any options.\n- `src/aisdk/config_loader.py`: `_build` passes `config.provider_options[name]` to the registry for each provider the model/fallback chain uses, and raises `ConfigError` when options name a provider no model uses."
+  },
+  {
+   "label": "5d172f8",
+   "commit": "5d172f8",
+   "subject": "Slice 4 step 3: pure resume planning and the deferring approver",
+   "source_lines": 100,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 50.3,
+   "turns": 11,
+   "cost_usd": 0.005199131,
+   "calls_cost_usd": 0.005323689,
+   "claude_code_cost_usd": 0.35849759999999997,
+   "prompt_tokens": 237450,
+   "cache_read_tokens": 184448,
+   "output_tokens": 5480,
+   "hit_rate": 0.7768,
+   "cold_turns": [
+    4
+   ],
+   "looks_before_first_edit": 9,
+   "tool_counts": {
+    "Bash": 11,
+    "Write": 2,
+    "Read": 1
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 10713,
+     "cache_read": 512,
+     "cache_write": 0,
+     "output": 167,
+     "tools": [
+      "Bash",
+      "Read"
+     ],
+     "cost": 0.00068747184,
+     "prompt": 11225
+    },
+    {
+     "number": 2,
+     "input": 2362,
+     "cache_read": 11136,
+     "cache_write": 0,
+     "output": 202,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00023337072,
+     "prompt": 13498
+    },
+    {
+     "number": 3,
+     "input": 1639,
+     "cache_read": 13440,
+     "cache_write": 0,
+     "output": 283,
+     "tools": [
+      "Bash",
+      "Bash"
+     ],
+     "cost": 0.0002213244,
+     "prompt": 15079
+    },
+    {
+     "number": 4,
+     "input": 16702,
+     "cache_read": 256,
+     "cache_write": 0,
+     "output": 178,
+     "tools": [
+      "Bash",
+      "Bash"
+     ],
+     "cost": 0.00104572512,
+     "prompt": 16958
+    },
+    {
+     "number": 5,
+     "input": 2992,
+     "cache_read": 16896,
+     "cache_write": 0,
+     "output": 2049,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00083645892,
+     "prompt": 19888
+    },
+    {
+     "number": 6,
+     "input": 5050,
+     "cache_read": 19840,
+     "cache_write": 0,
+     "output": 130,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0003975048,
+     "prompt": 24890
+    },
+    {
+     "number": 7,
+     "input": 576,
+     "cache_read": 24832,
+     "cache_write": 0,
+     "output": 1878,
+     "tools": [
+      "Write",
+      "Write"
+     ],
+     "cost": 0.00066573144,
+     "prompt": 25408
+    },
+    {
+     "number": 8,
+     "input": 12419,
+     "cache_read": 14976,
+     "cache_write": 0,
+     "output": 134,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00082196532,
+     "prompt": 27395
+    },
+    {
+     "number": 9,
+     "input": 144,
+     "cache_read": 27392,
+     "cache_write": 0,
+     "output": 71,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00011099484,
+     "prompt": 27536
+    },
+    {
+     "number": 10,
+     "input": 169,
+     "cache_read": 27520,
+     "cache_write": 0,
+     "output": 158,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000138699,
+     "prompt": 27689
+    },
+    {
+     "number": 11,
+     "input": 236,
+     "cache_read": 27648,
+     "cache_write": 0,
+     "output": 230,
+     "tools": [],
+     "cost": 0.00016444296,
+     "prompt": 27884
+    }
+   ],
+   "baseline_commit_tests_passed": 0,
+   "grade": {
+    "commit_tests_passed": 15,
+    "commit_tests_total": 15,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/pause.py",
+     "src/aisdk/core/resume.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/pause.py",
+     "src/aisdk/core/resume.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 627,
+    "suite_failed": 0
+   },
+   "solved": true,
+   "final_text": "The whole suite passes: **627 passed**.\n\nWhat I changed (all under `src/`, no test files touched):\n\n- **`src/aisdk/core/resume.py`** (new) — added `plan_resume` and the frozen `ResumePlan`, plus the `UNFINISHED` placeholder text. It inspects the tail of the checkpoint's messages: an assistant tool batch becomes `kind=\"tools\"` with already-done calls skipped, unstarted calls queued, and started-but-unfinished calls either closed with an error (`failed`) or rerun — while any other tail yields `kind=\"model\"` or `kind=\"finished\"`. Inputs are never mutated.\n- **`src/aisdk/core/pause.py`** (new) — added `PauseRequested` (carrying `call_id` and `reason`) and `DeferringApprover`, which answers per-call from decisions supplied up front and otherwise raises `PauseRequested` so the run can be saved as paused. Each instance copies its decisions, so instances don't share state."
+  },
+  {
+   "label": "7517b0d",
+   "commit": "7517b0d",
+   "subject": "Thêm retry, timeout và chuỗi model dự phòng",
+   "source_lines": 100,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 44.0,
+   "turns": 17,
+   "cost_usd": 0.012783796,
+   "calls_cost_usd": 0.012783803,
+   "claude_code_cost_usd": 0.5180072000000001,
+   "prompt_tokens": 708798,
+   "cache_read_tokens": 656896,
+   "output_tokens": 8951,
+   "hit_rate": 0.9268,
+   "cold_turns": [],
+   "looks_before_first_edit": 33,
+   "tool_counts": {
+    "Read": 26,
+    "Bash": 9,
+    "Edit": 2,
+    "Write": 2
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 15869,
+     "cache_read": 0,
+     "cache_write": 0,
+     "output": 239,
+     "tools": [
+      "Bash",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.00068387616,
+     "prompt": 15869
+    },
+    {
+     "number": 2,
+     "input": 4381,
+     "cache_read": 15872,
+     "cache_write": 0,
+     "output": 232,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.00042811164,
+     "prompt": 20253
+    },
+    {
+     "number": 3,
+     "input": 3038,
+     "cache_read": 20480,
+     "cache_write": 0,
+     "output": 229,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.00042438132,
+     "prompt": 23518
+    },
+    {
+     "number": 4,
+     "input": 5433,
+     "cache_read": 23680,
+     "cache_write": 0,
+     "output": 292,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.00057260412,
+     "prompt": 29113
+    },
+    {
+     "number": 5,
+     "input": 4700,
+     "cache_read": 29312,
+     "cache_write": 0,
+     "output": 256,
+     "tools": [
+      "Bash",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.0005844168,
+     "prompt": 34012
+    },
+    {
+     "number": 6,
+     "input": 2032,
+     "cache_read": 34048,
+     "cache_write": 0,
+     "output": 1410,
+     "tools": [
+      "Bash",
+      "Bash"
+     ],
+     "cost": 0.00110744568,
+     "prompt": 36080
+    },
+    {
+     "number": 7,
+     "input": 1026,
+     "cache_read": 37376,
+     "cache_write": 0,
+     "output": 192,
+     "tools": [
+      "Bash",
+      "Read"
+     ],
+     "cost": 0.00050162904,
+     "prompt": 38402
+    },
+    {
+     "number": 8,
+     "input": 2688,
+     "cache_read": 38528,
+     "cache_write": 0,
+     "output": 104,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00052870752,
+     "prompt": 41216
+    },
+    {
+     "number": 9,
+     "input": 119,
+     "cache_read": 41216,
+     "cache_write": 0,
+     "output": 313,
+     "tools": [
+      "Read",
+      "Bash",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.00056721456,
+     "prompt": 41335
+    },
+    {
+     "number": 10,
+     "input": 4884,
+     "cache_read": 41600,
+     "cache_write": 0,
+     "output": 127,
+     "tools": [
+      "Read",
+      "Read"
+     ],
+     "cost": 0.00064877076,
+     "prompt": 46484
+    },
+    {
+     "number": 11,
+     "input": 3318,
+     "cache_read": 46592,
+     "cache_write": 0,
+     "output": 2390,
+     "tools": [
+      "Bash",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.00176256432,
+     "prompt": 49910
+    },
+    {
+     "number": 12,
+     "input": 1006,
+     "cache_read": 52224,
+     "cache_write": 0,
+     "output": 1340,
+     "tools": [
+      "Write"
+     ],
+     "cost": 0.00121617144,
+     "prompt": 53230
+    },
+    {
+     "number": 13,
+     "input": 1123,
+     "cache_read": 53504,
+     "cache_write": 0,
+     "output": 419,
+     "tools": [
+      "Edit",
+      "Edit"
+     ],
+     "cost": 0.00077711832,
+     "prompt": 54627
+    },
+    {
+     "number": 14,
+     "input": 537,
+     "cache_read": 54656,
+     "cache_write": 0,
+     "output": 791,
+     "tools": [
+      "Write"
+     ],
+     "cost": 0.00095177808,
+     "prompt": 55193
+    },
+    {
+     "number": 15,
+     "input": 617,
+     "cache_read": 55424,
+     "cache_write": 0,
+     "output": 83,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00061177248,
+     "prompt": 56041
+    },
+    {
+     "number": 16,
+     "input": 93,
+     "cache_read": 56064,
+     "cache_write": 0,
+     "output": 247,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.00068061312,
+     "prompt": 56157
+    },
+    {
+     "number": 17,
+     "input": 1038,
+     "cache_read": 56320,
+     "cache_write": 0,
+     "output": 287,
+     "tools": [],
+     "cost": 0.00073662732,
+     "prompt": 57358
+    }
+   ],
+   "baseline_commit_tests_passed": 0,
+   "grade": {
+    "commit_tests_passed": 20,
+    "commit_tests_total": 20,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/fallback.py",
+     "src/aisdk/core/retry.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/fallback.py",
+     "src/aisdk/core/retry.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 106,
+    "suite_failed": 0
+   },
+   "solved": true,
+   "final_text": "All 106 tests pass.\n\nWhat I changed:\n\n- Added `src/aisdk/core/retry.py` — `RetryMiddleware` retries only retryable `ModelError`s, with exponential backoff doubling from `base_delay_s`, capped at `max_delay_s`, optional jitter (default 0.5–1.0), provider `retry_after` honored up to the cap, and per-attempt `timeout_s` via `asyncio.wait_for` producing `ModelTimeoutError`. It emits `retrying` events and stops after `max_attempts`.\n\n- Added `src/aisdk/core/fallback.py` — `FallbackMiddleware` tries the request's model first, then each chain entry once (deduplicated), emitting `model_fallback` events. It hands over on `ModelError` except `InvalidRequestError` (so `AuthError` falls back without a retry), and re-raises the last error when the chain is exhausted. Each new model call restarts from the primary model."
+  },
+  {
+   "label": "45424ec",
+   "commit": "45424ec",
+   "subject": "Slice 3 step 3: context compaction middleware (none, clear_tool_results, window, summarize)",
+   "source_lines": 162,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 94.5,
+   "turns": 10,
+   "cost_usd": 0.0155482,
+   "calls_cost_usd": 0.023685219,
+   "claude_code_cost_usd": 0.6059256,
+   "prompt_tokens": 308570,
+   "cache_read_tokens": 261888,
+   "output_tokens": 18341,
+   "hit_rate": 0.8487,
+   "cold_turns": [],
+   "looks_before_first_edit": 16,
+   "tool_counts": {
+    "Read": 10,
+    "Bash": 8,
+    "Write": 1
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 10640,
+     "cache_read": 512,
+     "cache_write": 0,
+     "output": 166,
+     "tools": [
+      "Bash",
+      "Read"
+     ],
+     "cost": 0.00231926904,
+     "prompt": 11152
+    },
+    {
+     "number": 2,
+     "input": 4716,
+     "cache_read": 11008,
+     "cache_write": 0,
+     "output": 333,
+     "tools": [
+      "Bash",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.00129927996,
+     "prompt": 15724
+    },
+    {
+     "number": 3,
+     "input": 5143,
+     "cache_read": 15616,
+     "cache_write": 0,
+     "output": 237,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.00137702862,
+     "prompt": 20759
+    },
+    {
+     "number": 4,
+     "input": 3759,
+     "cache_read": 20736,
+     "cache_write": 0,
+     "output": 306,
+     "tools": [
+      "Bash",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.00118486962,
+     "prompt": 24495
+    },
+    {
+     "number": 5,
+     "input": 3944,
+     "cache_read": 24320,
+     "cache_write": 0,
+     "output": 116,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0011439648,
+     "prompt": 28264
+    },
+    {
+     "number": 6,
+     "input": 420,
+     "cache_read": 28160,
+     "cache_write": 0,
+     "output": 12779,
+     "tools": [
+      "Bash",
+      "Bash"
+     ],
+     "cost": 0.0082237914,
+     "prompt": 28580
+    },
+    {
+     "number": 7,
+     "input": 13392,
+     "cache_read": 28416,
+     "cache_write": 0,
+     "output": 3943,
+     "tools": [
+      "Write"
+     ],
+     "cost": 0.00549979452,
+     "prompt": 41808
+    },
+    {
+     "number": 8,
+     "input": 4076,
+     "cache_read": 41728,
+     "cache_write": 0,
+     "output": 85,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00133333596,
+     "prompt": 45804
+    },
+    {
+     "number": 9,
+     "input": 346,
+     "cache_read": 45568,
+     "cache_write": 0,
+     "output": 88,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00059962716,
+     "prompt": 45914
+    },
+    {
+     "number": 10,
+     "input": 246,
+     "cache_read": 45824,
+     "cache_write": 0,
+     "output": 288,
+     "tools": [],
+     "cost": 0.00070425828,
+     "prompt": 46070
+    }
+   ],
+   "baseline_commit_tests_passed": 0,
+   "grade": {
+    "commit_tests_passed": 21,
+    "commit_tests_total": 21,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/context.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/context.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 482,
+    "suite_failed": 0
+   },
+   "solved": true,
+   "final_text": "All 482 tests pass (21 new context tests plus the rest of the suite).\n\nWhat I changed:\n- Added `src/aisdk/core/context.py` implementing `estimate_tokens`, `CLEARED`, `SUMMARY_HEADER`, and `context_middleware`.\n- Implemented the four strategies: `none`, `clear_tool_results` (old results replaced with a note, error flags kept), `window` (oldest turns dropped in `chunk`-sized steps while keeping recent messages and tool-call/result pairs whole), and `summarize` (cached per cut, usage added to the call, empty summaries replaced by a safe placeholder).\n- Compaction counts the system prompt, never mutates the stored messages, and emits `ContextCompacted` events."
+  },
+  {
+   "label": "9ecc934",
+   "commit": "9ecc934",
+   "subject": "Slice 4 step 4: runner writes checkpoints, pauses for approval and resumes from a checkpoint",
+   "source_lines": 159,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 398.8,
+   "turns": 27,
+   "cost_usd": 0.031941844,
+   "calls_cost_usd": 0.03619008,
+   "claude_code_cost_usd": 1.5813064000000003,
+   "prompt_tokens": 1622798,
+   "cache_read_tokens": 1488512,
+   "output_tokens": 37323,
+   "hit_rate": 0.9173,
+   "cold_turns": [
+    5,
+    17
+   ],
+   "looks_before_first_edit": 31,
+   "tool_counts": {
+    "Read": 27,
+    "Bash": 10,
+    "Edit": 9
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 11229,
+     "cache_read": 0,
+     "cache_write": 0,
+     "output": 176,
+     "tools": [
+      "Bash",
+      "Read"
+     ],
+     "cost": 0.001198791,
+     "prompt": 11229
+    },
+    {
+     "number": 2,
+     "input": 4411,
+     "cache_read": 11136,
+     "cache_write": 0,
+     "output": 227,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.00058212792,
+     "prompt": 15547
+    },
+    {
+     "number": 3,
+     "input": 5311,
+     "cache_read": 15744,
+     "cache_write": 0,
+     "output": 307,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.00072451368,
+     "prompt": 21055
+    },
+    {
+     "number": 4,
+     "input": 6036,
+     "cache_read": 21248,
+     "cache_write": 0,
+     "output": 255,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.00078689556,
+     "prompt": 27284
+    },
+    {
+     "number": 5,
+     "input": 32497,
+     "cache_read": 0,
+     "cache_write": 0,
+     "output": 225,
+     "tools": [
+      "Bash",
+      "Bash"
+     ],
+     "cost": 0.003328578,
+     "prompt": 32497
+    },
+    {
+     "number": 6,
+     "input": 7619,
+     "cache_read": 27520,
+     "cache_write": 0,
+     "output": 306,
+     "tools": [
+      "Bash",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.0009874854,
+     "prompt": 35139
+    },
+    {
+     "number": 7,
+     "input": 3624,
+     "cache_read": 35328,
+     "cache_write": 0,
+     "output": 325,
+     "tools": [
+      "Bash",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.00062457516,
+     "prompt": 38952
+    },
+    {
+     "number": 8,
+     "input": 2437,
+     "cache_read": 39040,
+     "cache_write": 0,
+     "output": 129,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.0004210668,
+     "prompt": 41477
+    },
+    {
+     "number": 9,
+     "input": 42,
+     "cache_read": 41600,
+     "cache_write": 0,
+     "output": 72,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00016335,
+     "prompt": 41642
+    },
+    {
+     "number": 10,
+     "input": 150,
+     "cache_read": 41600,
+     "cache_write": 0,
+     "output": 4457,
+     "tools": [
+      "Read",
+      "Read"
+     ],
+     "cost": 0.002344617,
+     "prompt": 41750
+    },
+    {
+     "number": 11,
+     "input": 3921,
+     "cache_read": 46080,
+     "cache_write": 0,
+     "output": 11275,
+     "tools": [
+      "Read",
+      "Read"
+     ],
+     "cost": 0.0061061616,
+     "prompt": 50001
+    },
+    {
+     "number": 12,
+     "input": 3717,
+     "cache_read": 61184,
+     "cache_write": 0,
+     "output": 2593,
+     "tools": [
+      "Read",
+      "Read"
+     ],
+     "cost": 0.00183323448,
+     "prompt": 64901
+    },
+    {
+     "number": 13,
+     "input": 1416,
+     "cache_read": 67456,
+     "cache_write": 0,
+     "output": 6091,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00335557332,
+     "prompt": 68872
+    },
+    {
+     "number": 14,
+     "input": 412,
+     "cache_read": 74624,
+     "cache_write": 0,
+     "output": 221,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00037181628,
+     "prompt": 75036
+    },
+    {
+     "number": 15,
+     "input": 177,
+     "cache_read": 75136,
+     "cache_write": 0,
+     "output": 175,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00032730192,
+     "prompt": 75313
+    },
+    {
+     "number": 16,
+     "input": 153,
+     "cache_read": 75392,
+     "cache_write": 0,
+     "output": 247,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00036132624,
+     "prompt": 75545
+    },
+    {
+     "number": 17,
+     "input": 43337,
+     "cache_read": 32512,
+     "cache_write": 0,
+     "output": 824,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00479480364,
+     "prompt": 75849
+    },
+    {
+     "number": 18,
+     "input": 953,
+     "cache_read": 75776,
+     "cache_write": 0,
+     "output": 1606,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00111437172,
+     "prompt": 76729
+    },
+    {
+     "number": 19,
+     "input": 183,
+     "cache_read": 78208,
+     "cache_write": 0,
+     "output": 486,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00049096476,
+     "prompt": 78391
+    },
+    {
+     "number": 20,
+     "input": 2261,
+     "cache_read": 76672,
+     "cache_write": 0,
+     "output": 113,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.00050748984,
+     "prompt": 78933
+    },
+    {
+     "number": 21,
+     "input": 1669,
+     "cache_read": 78848,
+     "cache_write": 0,
+     "output": 94,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.00044593956,
+     "prompt": 80517
+    },
+    {
+     "number": 22,
+     "input": 846,
+     "cache_read": 80512,
+     "cache_write": 0,
+     "output": 4387,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00249443964,
+     "prompt": 81358
+    },
+    {
+     "number": 23,
+     "input": 153,
+     "cache_read": 85632,
+     "cache_write": 0,
+     "output": 830,
+     "tools": [
+      "Edit"
+     ],
+     "cost": 0.00068032404,
+     "prompt": 85785
+    },
+    {
+     "number": 24,
+     "input": 127,
+     "cache_read": 86528,
+     "cache_write": 0,
+     "output": 104,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00032104116,
+     "prompt": 86655
+    },
+    {
+     "number": 25,
+     "input": 167,
+     "cache_read": 86656,
+     "cache_write": 0,
+     "output": 277,
+     "tools": [
+      "Bash",
+      "Bash"
+     ],
+     "cost": 0.00041101632,
+     "prompt": 86823
+    },
+    {
+     "number": 26,
+     "input": 210,
+     "cache_read": 86912,
+     "cache_write": 0,
+     "output": 121,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.00033881364,
+     "prompt": 87122
+    },
+    {
+     "number": 27,
+     "input": 1228,
+     "cache_read": 87168,
+     "cache_write": 0,
+     "output": 1400,
+     "tools": [],
+     "cost": 0.00107346096,
+     "prompt": 88396
+    }
+   ],
+   "baseline_commit_tests_passed": 0,
+   "grade": {
+    "commit_tests_passed": 9,
+    "commit_tests_total": 9,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/approval.py",
+     "src/aisdk/core/loop.py",
+     "src/aisdk/core/runner.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/approval.py",
+     "src/aisdk/core/runner.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 0.6666666666666666,
+    "suite_passed": 636,
+    "suite_failed": 0
+   },
+   "solved": true,
+   "final_text": "All 636 tests pass, including the 9 new durable-runner tests and the existing loop/approval/resume tests. Here's what I changed:\n\n**`src/aisdk/core/runner.py`**\n- Added `Durable` (a run store plus an optional checkpoint to resume from) and a `durable` field on `RunSetup`.\n- Added `_Checkpointer`, which writes a `RunCheckpoint` after the initial state, every model answer, every tool call that begins, every tool result, and at the end (running/paused/finished), advancing the store version on each save.\n- Added `_ToolHooks`/`_ToolBatch` so tool calls record `started`/`done_results` as they begin and return; a `PauseRequested` no longer aborts the batch — the other calls finish, the run saves a `paused` checkpoint with `pending` approvals, emits `RunPaused`, and returns a `RunResult(stop=\"paused\", pending=...)` without `RunFinished`.\n- Resuming uses the checkpoint's `run_id`, messages, steps, usage and elapsed time, emits `RunResumed` instead of `RunStarted`, and uses `plan_resume` to skip already-done calls and run only the rest, merging results back in call order.\n- Without a store, a pause request becomes an error tool result the model can read; a failing store propagates loudly before the model is called.\n\n**`src/aisdk/core/approval.py`**\n- `make_ask` now lets `PauseRequested` pass through instead of turning it into a refusal.\n\n**`src/aisdk/core/loop.py`**\n- Added a `Resumed` input so a resumed run can ask for the next model call without re-adding the task or resetting the elapsed time."
+  },
+  {
+   "label": "5a72aeb-run2",
+   "commit": "5a72aeb",
+   "subject": "Slice 8 step 3: ServedByChanged when the host that answers changes",
+   "source_lines": 28,
+   "ended": "exit 0",
+   "subtype": "success",
+   "seconds": 85.4,
+   "turns": 24,
+   "cost_usd": 0.009479198,
+   "calls_cost_usd": 0.013255737,
+   "claude_code_cost_usd": 0.5953728,
+   "prompt_tokens": 967559,
+   "cache_read_tokens": 913664,
+   "output_tokens": 9853,
+   "hit_rate": 0.9443,
+   "cold_turns": [],
+   "looks_before_first_edit": 14,
+   "tool_counts": {
+    "Bash": 17,
+    "Read": 11,
+    "Edit": 9,
+    "Write": 1
+   },
+   "per_turn": [
+    {
+     "number": 1,
+     "input": 11229,
+     "cache_read": 0,
+     "cache_write": 0,
+     "output": 193,
+     "tools": [
+      "Bash",
+      "Read"
+     ],
+     "cost": 0.0014257188,
+     "prompt": 11229
+    },
+    {
+     "number": 2,
+     "input": 3044,
+     "cache_read": 11008,
+     "cache_write": 0,
+     "output": 258,
+     "tools": [
+      "Read",
+      "Read",
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000510383808,
+     "prompt": 14052
+    },
+    {
+     "number": 3,
+     "input": 10032,
+     "cache_read": 13824,
+     "cache_write": 0,
+     "output": 386,
+     "tools": [
+      "Read"
+     ],
+     "cost": 0.001408074624,
+     "prompt": 23856
+    },
+    {
+     "number": 4,
+     "input": 6415,
+     "cache_read": 23808,
+     "cache_write": 0,
+     "output": 181,
+     "tools": [
+      "Read",
+      "Read"
+     ],
+     "cost": 0.000904681008,
+     "prompt": 30223
+    },
+    {
+     "number": 5,
+     "input": 2012,
+     "cache_read": 30208,
+     "cache_write": 0,
+     "output": 1496,
+     "tools": [
+      "Read",
+      "Read",
+      "Bash"
+     ],
+     "cost": 0.001021699008,
+     "prompt": 32220
+    },
+    {
+     "number": 6,
+     "input": 4689,
+     "cache_read": 32000,
+     "cache_write": 0,
+     "output": 253,
+     "tools": [
+      "Bash",
+      "Bash"
+     ],
+     "cost": 0.0007533108,
+     "prompt": 36689
+    },
+    {
+     "number": 7,
+     "input": 580,
+     "cache_read": 36608,
+     "cache_write": 0,
+     "output": 878,
+     "tools": [
+      "Edit",
+      "Edit"
+     ],
+     "cost": 0.000573110208,
+     "prompt": 37188
+    },
+    {
+     "number": 8,
+     "input": 1093,
+     "cache_read": 37120,
+     "cache_write": 0,
+     "output": 491,
+     "tools": [
+      "Edit",
+      "Edit",
+      "Edit"
+     ],
+     "cost": 0.00045136872,
+     "prompt": 38213
+    },
+    {
+     "number": 9,
+     "input": 734,
+     "cache_read": 38144,
+     "cache_write": 0,
+     "output": 475,
+     "tools": [
+      "Edit",
+      "Edit"
+     ],
+     "cost": 0.000403549344,
+     "prompt": 38878
+    },
+    {
+     "number": 10,
+     "input": 842,
+     "cache_read": 38656,
+     "cache_write": 0,
+     "output": 645,
+     "tools": [
+      "Edit",
+      "Edit"
+     ],
+     "cost": 0.000498380256,
+     "prompt": 39498
+    },
+    {
+     "number": 11,
+     "input": 830,
+     "cache_read": 39424,
+     "cache_write": 0,
+     "output": 189,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000282088224,
+     "prompt": 40254
+    },
+    {
+     "number": 12,
+     "input": 560,
+     "cache_read": 40192,
+     "cache_write": 0,
+     "output": 246,
+     "tools": [
+      "Bash",
+      "Bash"
+     ],
+     "cost": 0.000278923392,
+     "prompt": 40752
+    },
+    {
+     "number": 13,
+     "input": 365,
+     "cache_read": 40704,
+     "cache_write": 0,
+     "output": 236,
+     "tools": [
+      "Bash",
+      "Read"
+     ],
+     "cost": 0.000252221904,
+     "prompt": 41069
+    },
+    {
+     "number": 14,
+     "input": 6161,
+     "cache_read": 40960,
+     "cache_write": 0,
+     "output": 348,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00099461736,
+     "prompt": 47121
+    },
+    {
+     "number": 15,
+     "input": 391,
+     "cache_read": 47104,
+     "cache_write": 0,
+     "output": 537,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000413552304,
+     "prompt": 47495
+    },
+    {
+     "number": 16,
+     "input": 687,
+     "cache_read": 47360,
+     "cache_write": 0,
+     "output": 409,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00038849976,
+     "prompt": 48047
+    },
+    {
+     "number": 17,
+     "input": 671,
+     "cache_read": 47872,
+     "cache_write": 0,
+     "output": 294,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000333167472,
+     "prompt": 48543
+    },
+    {
+     "number": 18,
+     "input": 522,
+     "cache_read": 48384,
+     "cache_write": 0,
+     "output": 321,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000329513184,
+     "prompt": 48906
+    },
+    {
+     "number": 19,
+     "input": 598,
+     "cache_read": 48896,
+     "cache_write": 0,
+     "output": 396,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000375398496,
+     "prompt": 49494
+    },
+    {
+     "number": 20,
+     "input": 519,
+     "cache_read": 49408,
+     "cache_write": 0,
+     "output": 751,
+     "tools": [
+      "Write"
+     ],
+     "cost": 0.000535925808,
+     "prompt": 49927
+    },
+    {
+     "number": 21,
+     "input": 798,
+     "cache_read": 49920,
+     "cache_write": 0,
+     "output": 81,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.00025190352,
+     "prompt": 50718
+    },
+    {
+     "number": 22,
+     "input": 150,
+     "cache_read": 50688,
+     "cache_write": 0,
+     "output": 87,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000179597088,
+     "prompt": 50838
+    },
+    {
+     "number": 23,
+     "input": 252,
+     "cache_read": 50688,
+     "cache_write": 0,
+     "output": 407,
+     "tools": [
+      "Bash"
+     ],
+     "cost": 0.000343778688,
+     "prompt": 50940
+    },
+    {
+     "number": 24,
+     "input": 721,
+     "cache_read": 50688,
+     "cache_write": 0,
+     "output": 295,
+     "tools": [],
+     "cost": 0.000346273488,
+     "prompt": 51409
+    }
+   ],
+   "baseline_commit_tests_passed": 0,
+   "grade": {
+    "commit_tests_passed": 8,
+    "commit_tests_total": 8,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/contract/__init__.py",
+     "src/aisdk/contract/events.py",
+     "src/aisdk/core/runner.py"
+    ],
+    "expected_src": [
+     "src/aisdk/contract/__init__.py",
+     "src/aisdk/contract/events.py",
+     "src/aisdk/core/runner.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 1093,
+    "suite_failed": 1
+   },
+   "solved": true,
+   "final_text": "Done. Changes under `src/`:\n\n- `src/aisdk/contract/events.py`: added `ServedByChanged` (`type=\"served_by_changed\"`, fields `step`, `before`, `after`) and included it in the `Event` union.\n- `src/aisdk/contract/__init__.py`: exported `ServedByChanged` and added it to the schema model list.\n- `src/aisdk/core/runner.py`: added `_last_served_by()` to recover the previous host from saved assistant messages, and after each `ModelResponded` publish `ServedByChanged` when a non-empty `served_by` differs from the last known one (ignoring answers with no host). It runs in both `run` and `stream`, and is seeded from loaded session history.\n\nTest results: `tests/test_served_by.py` — 8 passed. Full suite — **1093 passed, 36 skipped, 1 failed**, and that failure (`test_read_only_git_commands_work_on_this_repository`) is environmental: this sandbox exports a malformed `GIT_CONFIG_COUNT`, so plain `git log` fails here with \"missing config key GIT_CONFIG_KEY_0\" regardless of the code change."
+  }
+ ]
+}
