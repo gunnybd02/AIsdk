@@ -106,9 +106,10 @@ def test_a_provider_that_routes_by_a_key_keeps_the_key_and_gets_no_marks():
 
 
 @pytest.mark.parametrize("model", ["deepseek/deepseek-chat", "gemini/gemini-x"])
-def test_a_provider_that_caches_by_itself_gets_no_marks_and_no_key(model):
+def test_a_provider_that_caches_by_itself_gets_no_marks_but_keeps_its_key_for_routing(model):
+    # Since slice 8 the key stays: an adapter may send it (prompt_cache_key) so later calls land on the host that holds the cache.
     out = apply_cache_policy(conversation(2, model=model), RULES, AUTO)
-    assert marks(out) == [] and out.cache_key is None and out.cache_ttl is None
+    assert marks(out) == [] and out.cache_key == "session-1" and out.cache_ttl is None
 
 
 def test_cache_mode_none_takes_everything_off():
@@ -147,7 +148,7 @@ def test_the_rules_that_ship_with_the_sdk_say_how_the_known_providers_cache():
     assert RULES.providers["anthropic"].kind == "breakpoints" and RULES.providers["anthropic"].max_breakpoints == 4
     assert RULES.providers["openai"].kind == "key"
     assert RULES.providers["deepseek"].kind == "implicit" and RULES.providers["gemini"].kind == "implicit"
-    assert RULES.for_model("anthropic/claude-x") is RULES.providers["anthropic"]
+    assert RULES.for_model("anthropic/claude-x") == RULES.providers["anthropic"], "the claude family has the same rule"
     assert RULES.for_model("nobody/x") is None and RULES.for_model("no-slash") is None
 
 

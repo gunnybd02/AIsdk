@@ -89,9 +89,10 @@ def _ttl(rule: ProviderCache, wanted: str) -> Optional[str]:
 def apply_cache_policy(request: ModelRequest, rules: CacheRules, config: CacheConfig) -> ModelRequest:
     """The request, marked for the provider that will answer it.
 
-    A provider that is not in the rules gets the request back untouched. With ``mode="none"`` every mark, the cache key
-    and the lifetime are taken off. A provider that caches by itself (``implicit``) needs no help and gets no key. A
-    provider that routes by a key (``key``) keeps the key of the request and gets no marks.
+    The rule is the one of the model's family, else of its provider (see ``capabilities``). A model with no rule gets the
+    request back untouched. With ``mode="none"`` every mark, the cache key and the lifetime are taken off. A model whose host
+    caches by itself (``implicit``) gets no marks but keeps the key: an adapter may send it so that later calls land on the
+    same host, where the cache is. A provider that routes by a key (``key``) keeps the key and gets no marks.
     """
     rule = rules.for_model(request.model)
     if rule is None:
@@ -102,6 +103,4 @@ def apply_cache_policy(request: ModelRequest, rules: CacheRules, config: CacheCo
     if rule.kind == "breakpoints":
         marked = _place_breakpoints(clean, rule.max_breakpoints)
         return marked.model_copy(update={"cache_ttl": _ttl(rule, config.ttl)})
-    if rule.kind == "key":
-        return clean
-    return clean.model_copy(update={"cache_key": None})
+    return clean  # "key" and "implicit": no marks, and the key stays for the adapter

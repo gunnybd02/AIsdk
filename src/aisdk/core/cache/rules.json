@@ -1,10 +1,53 @@
 {
-  "version": 1,
-  "note": "How each provider caches a prompt. Data, not code: providers change these rules often, so edit this file. A provider that is not listed is left alone: nothing is added to its requests. A kind is 'breakpoints' (the provider caches up to the marked places), 'key' (the provider routes by a cache key) or 'implicit' (the provider caches the stable start of a prompt by itself and needs no help).",
-  "providers": {
-    "anthropic": {"kind": "breakpoints", "max_breakpoints": 4, "ttls": ["5m", "1h"]},
-    "openai": {"kind": "key"},
-    "deepseek": {"kind": "implicit"},
-    "gemini": {"kind": "implicit"}
+ "version": 2,
+ "note": "How each model caches a prompt. Data, not code: providers change these rules often, so edit this file. 'families' are matched first, by a word in the model's own name (the part after the provider), so a model keeps its rule whichever API it is called through; 'via', when given, limits a family to those providers. 'providers' is the rule of a provider for the models no family matched. A model with no rule at all is left alone. A kind is 'breakpoints' (the model caches up to the marked places), 'key' (the provider routes by a cache key) or 'implicit' (the host caches the stable start of a prompt by itself; the request keeps its cache key, which an adapter may send to keep later calls on the same host).",
+ "providers": {
+  "anthropic": {
+   "kind": "breakpoints",
+   "max_breakpoints": 4,
+   "ttls": [
+    "5m",
+    "1h"
+   ]
+  },
+  "openai": {
+   "kind": "key"
+  },
+  "deepseek": {
+   "kind": "implicit"
+  },
+  "gemini": {
+   "kind": "implicit"
+  },
+  "openrouter": {
+   "kind": "implicit"
   }
+ },
+ "families": [
+  {
+   "match": "claude",
+   "kind": "breakpoints",
+   "max_breakpoints": 4,
+   "ttls": [
+    "5m",
+    "1h"
+   ]
+  },
+  {
+   "match": "gemini",
+   "via": [
+    "openrouter"
+   ],
+   "kind": "breakpoints",
+   "max_breakpoints": 1
+  },
+  {
+   "match": "qwen",
+   "via": [
+    "openrouter"
+   ],
+   "kind": "breakpoints",
+   "max_breakpoints": 4
+  }
+ ]
 }
