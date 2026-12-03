@@ -13,7 +13,7 @@ Việc nào thuộc nền tảng thì AIsdk không làm.
 
 ## Trạng thái
 
-**Lát 1 đến 10 (bản `0.1.0.dev0`, chưa ổn định).** Viết bằng Python từ 3.11.
+**Lát 1 đến 11 (bản `0.1.0.dev0`, chưa ổn định).** Viết bằng Python từ 3.11.
 
 - **Lát 1, lõi chạy agent:** vòng lặp có ngân sách, huỷ và công cụ; hook trước và sau mỗi lời gọi; thử lại, hết giờ và chuỗi
   model dự phòng; chính sách prompt cache theo từng hãng và chuẩn hoá token, chi phí; adapter Anthropic; vết
@@ -49,8 +49,11 @@ Việc nào thuộc nền tảng thì AIsdk không làm.
 - **Lát 10, đầu ra có cấu trúc:** `agent.run(task, output=Invoice)` trả `result.output` đã kiểm theo schema (model pydantic hoặc
   JSON Schema); sai thì model nhận lỗi kèm đường dẫn trường và tự sửa, hết lượt thì `stop="invalid_output"` (CLI mã 5); ba chế độ
   `tool`, `native`, `prompted` chạy được với mọi hãng; `[output]` trong cấu hình và `aisdk run --output-schema` (xem ADR 0010).
+- **Lát 11, nhiều agent:** một công cụ `delegate` giao việc cho agent con (song song, có giới hạn độ sâu và số con cùng lúc);
+  tiền của con tính vào usage và trần của cha, các con chạy cùng lúc chia đều phần còn lại; khoá cache theo tên con; đọc thẳng
+  subagent của Claude Code (`.claude/agents/*.md`); gateway tách sổ theo từng subagent (xem ADR 0011).
 
-Phủ các bài toán 1, 2, 3, 5, 6, 7, 8, 9, 10, 12, 13, 16, 17, 18, 19, 21, 22, 23, 27 và 28; làm một phần bài 24 và 25 (đánh dấu không tin cậy và che bí mật bằng mẫu, chưa có kiểm tra đầu vào bằng model), và bài
+Phủ các bài toán 1, 2, 3, 5, 6, 7, 8, 9, 10, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 27 và 28; làm một phần bài 24 và 25 (đánh dấu không tin cậy và che bí mật bằng mẫu, chưa có kiểm tra đầu vào bằng model), và bài
 29 (có model giả, chưa ghi và phát lại). Chưa có hộp cát, nhiều agent và A2A.
 
 Đã chạy thật với một model qua OpenRouter và với một server MCP của bên thứ ba (các ca trong `tests/live`, chỉ chạy khi
@@ -59,7 +62,7 @@ Phủ các bài toán 1, 2, 3, 5, 6, 7, 8, 9, 10, 12, 13, 16, 17, 18, 19, 21, 22
 [ADR 0003](docs/adr/0003-phien-nen-bo-nho.md), [ADR 0004](docs/adr/0004-chay-ben.md),
 [ADR 0005](docs/adr/0005-openrouter-chay-that.md), [ADR 0006](docs/adr/0006-mcp-that-skills-that-chi-phi.md),
 [ADR 0007](docs/adr/0007-max-tokens-deepseek.md), [ADR 0008](docs/adr/0008-cache-theo-ho-model.md),
-[ADR 0009](docs/adr/0009-gateway.md) và [ADR 0010](docs/adr/0010-dau-ra-co-cau-truc.md).
+[ADR 0009](docs/adr/0009-gateway.md), [ADR 0010](docs/adr/0010-dau-ra-co-cau-truc.md) và [ADR 0011](docs/adr/0011-nhieu-agent.md).
 
 ## Bắt đầu nhanh
 
@@ -180,6 +183,29 @@ mode = "tool"                          # tool (mặc định) | native (response
 max_retries = 2
 ```
 
+Nhiều agent: agent cha giao việc cho agent con qua một công cụ `delegate`; tiền của con tính vào trần của cha
+([ví dụ](examples/subagents.py), ADR 0011). Subagent có thể viết trong tệp cấu hình, hoặc lấy thẳng từ `.claude/agents/` của Claude Code:
+
+```toml
+[budget]
+max_usd = 0.50                         # trần của cả cha lẫn con
+
+[[subagents]]
+name = "pricer"
+description = "Knows the unit price of items."
+tools = ["price"]                      # chỉ những công cụ này; mặc định không có công cụ nào
+max_usd = 0.05
+cache = "auto"                         # "none" cho con chỉ gọi một lần: ghi cache mà không đọc lại thì chỉ tốn thêm
+
+[multiagent]
+agents_dir = ".claude/agents"          # subagent của Claude Code, dùng chung một bộ định nghĩa
+tool_map = { Read = "code__read", Grep = "code__grep" }
+model_map = { haiku = "openrouter/deepseek/deepseek-v4.1-flash-1017" }
+max_parallel = 4
+```
+
+Khi Claude Code tự gọi subagent qua gateway, `aisdk gateway report --by agent` cho biết subagent nào tốn bao nhiêu.
+
 OpenRouter (khoá lấy từ `OPENROUTER_API_KEY` hoặc `OPENROUTERKEY1`, không bao giờ từ tệp cấu hình):
 
 ```toml
@@ -263,9 +289,10 @@ AISDK_LIVE=1 python -m pytest tests/live/test_agent_loop_search_live.py -q -s   
 - [ADR 0006: MCP thật, skills thật và chi phí của một việc tìm hiểu mã](docs/adr/0006-mcp-that-skills-that-chi-phi.md): hai server, hai skill, bảng chi phí chín lần chạy có và không skill, và những gì lần chạy thật làm lộ ra.
 - [ADR 0007: câu trả lời bị cắt ở max_tokens, và để DeepSeek tự sửa](docs/adr/0007-max-tokens-deepseek.md): `truncated` và `continue`, thí nghiệm bốn lần DeepSeek làm, thử thật; [bảng thí nghiệm và bản vá](docs/experiments/deepseek-max-tokens.md), [đặc tả](docs/specs/max-tokens.md).
 - [ADR 0008: prompt cache theo họ model, khoá cache và cảnh báo đổi host](docs/adr/0008-cache-theo-ho-model.md): ba trục (kiểu API, họ model, host), bảng luật, dấu `cache_control` qua OpenRouter, `prompt_cache_key`, `ServedByChanged`, số đo thật.
+- [ADR 0011: nhiều agent, subagent dùng chung với Claude Code, cache không nổ bill](docs/adr/0011-nhieu-agent.md): công cụ `delegate`, tiền của con trong trần của cha, khoá cache theo con, đọc `.claude/agents`, sổ theo agent, số đo và sáu khuyến nghị.
 - [ADR 0010: đầu ra có cấu trúc theo schema, tự kiểm và sửa](docs/adr/0010-dau-ra-co-cau-truc.md): ba chế độ, vòng sửa, tập con JSON Schema, kết quả 24/24 trên DeepSeek và Claude, luật ẩn được sửa sau một lần.
 - [ADR 0009: gateway cho mọi harness](docs/adr/0009-gateway.md): vì sao ghim host quan trọng hơn cache, chỗ của từng phần, route có thứ tự, dấu cache tự thêm, sổ và trần 402, kết quả chạy thật với Claude Code.
-- [Ví dụ](examples/hello.py), [chính sách và duyệt](examples/policy.py), [phiên và bộ nhớ](examples/session.py), [chạy bền](examples/durable.py), [OpenRouter](examples/openrouter.py), [đầu ra có cấu trúc](examples/structured.py), [skills thật](examples/skills/search-codebase/SKILL.md) và [cấu hình mẫu](examples/aisdk.toml).
+- [Ví dụ](examples/hello.py), [chính sách và duyệt](examples/policy.py), [phiên và bộ nhớ](examples/session.py), [chạy bền](examples/durable.py), [OpenRouter](examples/openrouter.py), [đầu ra có cấu trúc](examples/structured.py), [nhiều agent](examples/subagents.py), [skills thật](examples/skills/search-codebase/SKILL.md) và [cấu hình mẫu](examples/aisdk.toml).
 - [DeepSeek trong Claude Code làm lại 8 commit](docs/experiments/deepseek-claude-code.md): 9/9 lần đạt bằng test có sẵn, không hồi quy, cache trúng 94%, tổng $0,1448 (Claude Code tự báo $5,87); kém đi khi phải sửa phần lõi đan xen.
 - [Thí nghiệm proxy: ghim host và khoá cache](docs/experiments/deepseek-cache-proxy.md): ghim một host thì hết mất cache và rẻ hơn 44,9% (chỉ 11,8% nhờ cache, phần lớn còn lại nhờ đơn giá host); khoá cache một mình gần như không giúp; lượt đầu lạnh do system prompt của Claude Code đổi theo thư mục.
 - [Phân tích mã nguồn mở cho AIsdk](docs/phan-tich-ma-nguon-mo.md): các SDK agent và thư viện hiện có, ma trận phủ 33 bài toán, khuyến nghị.

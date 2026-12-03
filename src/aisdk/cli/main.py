@@ -395,6 +395,8 @@ def _gateway_report(args: argparse.Namespace) -> int:
         print(f"error: no ledger at {ledger}: no call went through the gateway yet", file=sys.stderr)
         return 1
     calls = read_ledger(ledger.read_text(encoding="utf-8").splitlines())
+    if args.by == "agent":
+        return _report_agents(calls, args.json)
     rows = summarize(calls)
     if args.json:
         print(json.dumps([{**vars(r), "hit_rate": r.hit_rate} for r in rows], ensure_ascii=False, indent=2))
@@ -410,6 +412,23 @@ def _gateway_report(args: argparse.Namespace) -> int:
     print(f"total: {len(calls)} calls, ${sum(r.cost_usd for r in rows):.6f}, cache hit {hit}, "
           f"{sum(r.host_changes for r in rows)} host changes, {sum(r.refused for r in rows)} refused, "
           f"{sum(r.unpriced for r in rows)} without a cost")
+    return 0
+
+
+def _report_agents(calls: list, as_json: bool) -> int:
+    from aisdk.core.gateway import summarize_agents
+
+    rows = summarize_agents(calls)
+    if as_json:
+        print(json.dumps([{**vars(r), "models": sorted(r.models), "hit_rate": r.hit_rate} for r in rows], ensure_ascii=False, indent=2))
+        return 0
+    print(f"{'agent (first line of its system prompt)':<62} {'calls':>5} {'in':>9} {'cached':>9} {'hit':>5} {'written':>8} "
+          f"{'out':>7} {'cost $':>10}")
+    for r in rows:
+        hit = "-" if r.hit_rate is None else f"{r.hit_rate:.0%}"
+        print(f"{r.agent[:62]:<62} {r.calls:>5} {r.input_tokens:>9} {r.cache_read_tokens:>9} {hit:>5} {r.cache_write_tokens:>8} "
+              f"{r.output_tokens:>7} {r.cost_usd:>10.6f}")
+    print(f"total: {len(rows)} agents, {len(calls)} calls, ${sum(r.cost_usd for r in rows):.6f}")
     return 0
 
 
@@ -474,6 +493,8 @@ def build_parser() -> argparse.ArgumentParser:
     report.add_argument("--config", default=DEFAULT_GATEWAY, help=f"the gateway configuration (default {DEFAULT_GATEWAY})")
     report.add_argument("--ledger", help="read this ledger file instead of the configuration's")
     report.add_argument("--json", action="store_true", help="print the rows as JSON")
+    report.add_argument("--by", choices=["host", "agent"], default="host",
+                        help="sum up by model and host (default), or by agent: the main agent of a harness and each subagent")
     return parser
 
 

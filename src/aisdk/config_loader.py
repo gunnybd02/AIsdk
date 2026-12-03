@@ -2,6 +2,7 @@
 middleware in order. This is the top of the package: it may import the core, the adapters and the registry.
 """
 import importlib
+import logging
 import json
 import tomllib
 from pathlib import Path
@@ -26,7 +27,9 @@ from aisdk.core.fallback import FallbackMiddleware
 from aisdk.core.context import context_middleware
 from aisdk.core.guards import guards_middleware
 from aisdk.core.memory import memory_tools
+from aisdk.core.claude_agents import load_claude_agents
 from aisdk.core.output import OutputSpec
+from aisdk.core.subagents import build_children
 from aisdk.core.pipeline import Middleware, compose
 from aisdk.core.policy import policy_middleware
 from aisdk.core.retry import RetryMiddleware
@@ -239,8 +242,18 @@ def _build(config: AgentConfig, providers: Sequence[ModelProvider], tools: Seque
            run_store: Optional[RunStore] = None) -> Agent:
     registry = registry or Registry()
     given = {p.provider_id: p for p in providers}
+    children = list(config.subagents)
+    if config.multiagent.agents_dir:
+        found, warnings = load_claude_agents(config.multiagent.agents_dir, tool_map=config.multiagent.tool_map,
+                                             model_map=config.multiagent.model_map)
+        clash = sorted({c.name for c in found} & {c.name for c in children})
+        if clash:
+            raise ConfigError(f"subagent {', '.join(clash)} is both in [[subagents]] and in {config.multiagent.agents_dir}")
+        children += found
+        for warning in warnings:
+            logging.getLogger("aisdk").info(warning)
     used = set()
-    for model in (config.model, *config.fallback):
+    for model in (config.model, *config.fallback, *(c.model for c in children if c.model)):
         name = split_model(model)[0]
         if not name:
             raise ConfigError(f"the model {model!r} must be written provider/name")
@@ -288,6 +301,13 @@ def _build(config: AgentConfig, providers: Sequence[ModelProvider], tools: Seque
     if listing is not None:
         extra_system.append(listing)
     all_tools += skill_tools(skills)
+    if children:
+        child_stack: list[Middleware] = [*middleware, RetryMiddleware(config.retry, clock)]
+        if config.prices:
+            child_stack.append(PricingMiddleware(config.prices))
+        all_tools.append(build_children(children, limits=config.multiagent, parent_model=config.model,
+                                        providers=list(given.values()), tools={t.spec.name: t for t in all_tools},
+                                        middleware=child_stack, clock=clock, output_for=output_spec, max_tokens=config.max_tokens))
     return Agent(model=config.model, providers=list(given.values()), tools=all_tools, system=config.system,
                  budget=config.budget, middleware=stack, tool_middleware=tool_stack, tracers=tracers,
                  clock=clock, stream=config.stream, max_tokens=config.max_tokens, tool_search=config.tool_search,

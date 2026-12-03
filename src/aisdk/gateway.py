@@ -62,6 +62,7 @@ class Gateway:
         self._key = next((environ[name] for name in config.key_env if environ.get(name)), None)
         self.ledger = Ledger(Path(ledger or config.ledger))
         self.hosts = core.HostTracker()
+        self.agents = core.AgentNamer()
         self._log = log
         local = urllib.parse.urlparse(config.upstream).hostname in ("127.0.0.1", "localhost", "::1")
         self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({} if local else None))
@@ -160,13 +161,14 @@ class Gateway:
         model = model if isinstance(model, str) else None
         route = core.route_for(model, self.config.routes)
         session = core.session_of(body, dict(handler.headers.items())) if body else None
+        system_hash, agent = self.agents.name(body, wire) if body else (None, None)
         bare_path = urllib.parse.urlparse(path).path
 
         if body is not None and core.over_budget(self.ledger.spent, self.config.max_usd):
             status, message = core.refusal(wire, self.ledger.spent, self.config.max_usd or 0.0)
             self.ledger.add(GatewayCall(ts=now, wire=wire, path=bare_path, model=model, route=route.match if route else None,
                                         status=status, stream=bool(body.get("stream")), refused="budget",
-                                        seconds=round(time.monotonic() - started, 3)))
+                                        seconds=round(time.monotonic() - started, 3), system_hash=system_hash, agent=agent))
             self._say(f"refused {model}: budget ${self.config.max_usd:.2f} spent")
             _send(handler, status, "application/json", message)
             return
@@ -191,7 +193,7 @@ class Gateway:
                 previous_host=before, status=state["status"], stream=bool(body.get("stream")), input_tokens=seen.input_tokens,
                 cache_read_tokens=seen.cache_read_tokens, cache_write_tokens=seen.cache_write_tokens,
                 output_tokens=seen.output_tokens, cost_usd=seen.cost_usd, ttfb_s=round(state["ttfb"], 3),
-                seconds=round(time.monotonic() - started, 3), marks_added=marks,
+                seconds=round(time.monotonic() - started, 3), marks_added=marks, system_hash=system_hash, agent=agent,
             )
             self.ledger.add(call)
             cost = "?" if call.cost_usd is None else f"${call.cost_usd:.6f}"

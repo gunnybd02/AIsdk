@@ -1,10 +1,11 @@
 """Configuration of an agent: the part a developer writes in a file instead of in code."""
 from typing import Any, Literal, Optional
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from aisdk.contract.messages import Frozen
 from aisdk.contract.output import OutputConfig
+from aisdk.contract.subagents import MultiAgentConfig, SubagentConfig
 from aisdk.contract.usage import Price
 
 
@@ -157,6 +158,17 @@ class AgentConfig(Frozen):
     durable: DurableConfig = Field(default_factory=DurableConfig)
     output: Optional[OutputConfig] = None
     """The shape of the final answer: with it, the run's ``output`` is data checked against a schema (see ``OutputConfig``)."""
+    subagents: tuple[SubagentConfig, ...] = ()
+    """Child agents the agent can give work to (see ``SubagentConfig``); more can come from ``multiagent.agents_dir``."""
+    multiagent: MultiAgentConfig = Field(default_factory=MultiAgentConfig)
+
+    @model_validator(mode="after")
+    def _distinct_subagents(self) -> "AgentConfig":
+        names = [s.name for s in self.subagents]
+        twice = sorted({n for n in names if names.count(n) > 1})
+        if twice:
+            raise ValueError(f"two subagents are named {', '.join(twice)}")
+        return self
     provider_options: dict[str, dict[str, Any]] = Field(default_factory=dict)
     """Options for the provider adapters, by provider name: for ``openrouter``, ``only``/``order``/``allow_fallbacks`` to pin
     which hosts serve the model, ``reasoning``, ``base_url``..."""

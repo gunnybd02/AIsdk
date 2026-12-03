@@ -161,7 +161,8 @@ class Agent:
             return None
         return Durable(self._run_store, self._unfinished, checkpoint, session)
 
-    async def _setup(self, task: Task, session: Optional[str], output: Any = None) -> tuple[tuple[Message, ...], RunSetup]:
+    async def _setup(self, task: Task, session: Optional[str], output: Any = None,
+                     budget: Optional[Budget] = None) -> tuple[tuple[Message, ...], RunSetup]:
         """Load the session and recall notes: the messages to start from, and what the run adds to the agent's setup."""
         new = self._messages(task)
         messages = new
@@ -178,22 +179,22 @@ class Agent:
             on_done = self._saver(session, saved.version if saved is not None else None)
         extra = await self._recalled(_last_user_text(new), prelude)
         return messages, RunSetup(prelude=tuple(prelude), system_extra=extra, cache_key=session, on_done=on_done,
-                                  durable=self._durable(session), output=self._pick_output(output))
+                                  durable=self._durable(session), output=self._pick_output(output), budget=budget)
 
     async def run(self, task: Task, *, cancel: Optional[CancelToken] = None, session: Optional[str] = None,
-                  output: Any = None) -> RunResult:
+                  output: Any = None, budget: Optional[Budget] = None) -> RunResult:
         """Run to the end. ``task`` is a string, or the messages of a conversation to carry on.
 
         With ``output`` (a pydantic model, any type pydantic reads, a JSON Schema dict, or an ``OutputSpec``), the final answer
         must fit it: ``result.output`` holds it as data and ``result.output_as(Model)`` gives it typed. An answer that does not
         fit goes back to the model with what is wrong; if it never fits, ``result.stop`` is ``invalid_output``. Without it, the
-        agent's own output setting is used, if it has one.
+        agent's own output setting is used, if it has one. ``budget`` replaces the agent's caps for this run only.
 
         With ``session``, the saved conversation of that id is loaded first (a turn cut short is repaired), the task is added
         to it, and the whole conversation is saved when the run ends, however it ends. Saving raises ``SessionConflict`` if
         someone else saved that session in the meantime.
         """
-        messages, setup = await self._setup(task, session, output)
+        messages, setup = await self._setup(task, session, output, budget)
         token = current_session.set(session)
         try:
             return await self._runner.run(messages, cancel, setup)

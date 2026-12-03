@@ -14,10 +14,12 @@ from aisdk.contract.durable import PendingApproval, RunCheckpoint
 from aisdk.contract.errors import ConfigError, ServerError, ToolError
 from aisdk.contract.events import (
     AnswerTruncated, BudgetExceeded, Event, ServedByChanged, ModelRequested, ModelResponded, OutputAccepted, OutputRejected,
-    RunFinished, RunPaused, RunResult, RunResumed, RunStarted, TextDelta, ToolCallDelta, ToolRequested, ToolReturned,
+    RunFinished, RunPaused, RunResult, RunResumed, RunStarted, SubagentFinished, TextDelta, ToolCallDelta, ToolRequested,
+    ToolReturned,
 )
 from aisdk.contract.messages import Message, TextPart, ToolCallPart, ToolResultPart
 from aisdk.contract.model import ModelRequest, ModelResponse, ToolSpec, split_model
+from aisdk.contract.usage import Usage
 from aisdk.core.budget import check_budget
 from aisdk.core.cancel import CancelToken
 from aisdk.core.loop import (
@@ -26,6 +28,7 @@ from aisdk.core.loop import (
 )
 from aisdk.core.output import OutputSpec
 from aisdk.core.pause import PauseRequested
+from aisdk.core.subagents import CALL_ID, PURSE, Purse
 from aisdk.core.pipeline import Middleware, compose, emit, event_sink
 from aisdk.core.resume import plan_resume
 from aisdk.ports.clock import Clock
@@ -162,6 +165,7 @@ class RunSetup:
     on_done: Optional[Callable[[tuple[Message, ...]], Awaitable[Mapping[str, Any]]]] = None
     durable: Optional[Durable] = None
     output: Optional[OutputSpec] = None
+    budget: Optional[Budget] = None  # this run's caps instead of the agent's (a child agent's call gets its own)
 
 
 def _describe(error: BaseException) -> str:
@@ -240,6 +244,7 @@ class Runner:
     async def _execute(self, task: tuple[Message, ...], cancel: CancelToken, holder: _Holder,
                        setup: RunSetup) -> AsyncIterator[Event]:
         durable = setup.durable
+        budget = setup.budget or self._budget
         resuming = durable.checkpoint if durable is not None else None
         run_id = resuming.run_id if resuming is not None else uuid.uuid4().hex[:12]
         seq = 0
@@ -271,7 +276,7 @@ class Runner:
             elif plan.kind == "finished":
                 effects = [Finish(stop="completed", text=_last_assistant_text(state.messages))]
             else:
-                hit = check_budget(self._budget, steps=state.steps, usage=state.usage,
+                hit = check_budget(budget, steps=state.steps, usage=state.usage,
                                    elapsed=self._clock.now() - state.started_at)
                 effects = ([Finish(stop="budget", hit=hit, text=_last_assistant_text(state.messages))] if hit is not None
                            else [CallModel(step=state.steps + 1)])
@@ -279,7 +284,7 @@ class Runner:
             yield publish(RunStarted(task=_last_user_text(task)))
             for event in setup.prelude:
                 yield publish(event)
-            state, effects = step(RunState(), Start(task=task, now=self._clock.now()), budget=self._budget)
+            state, effects = step(RunState(), Start(task=task, now=self._clock.now()), budget=budget)
         if journal is not None and not isinstance(effects[0], Finish):
             journal.snapshot = state
             await journal.save()
@@ -306,7 +311,7 @@ class Runner:
                 yield publish(RunFinished(stop=effect.stop, text=effect.text, usage=state.usage, error=effect.error))
                 return
             if cancel.is_cancelled:
-                state, effects = step(state, Cancelled(), budget=self._budget)
+                state, effects = step(state, Cancelled(), budget=budget)
                 continue
 
             if isinstance(effect, CallModel):
@@ -346,8 +351,15 @@ class Runner:
                 outcome = _Outcome()
                 if journal is not None:
                     journal.snapshot = state
-                async for event in self._drive(self._run_calls(effect.calls, journal), cancel, outcome, cleanups):
-                    yield publish(event)
+                children = Usage.zero()  # what child agents spent in this batch: it counts for this run too
+                purse_token = PURSE.set(Purse(max_usd=budget.max_usd, spent=state.usage.cost_usd or 0.0))
+                try:
+                    async for event in self._drive(self._run_calls(effect.calls, journal), cancel, outcome, cleanups):
+                        if isinstance(event, SubagentFinished):
+                            children = children.plus(event.usage)
+                        yield publish(event)
+                finally:
+                    PURSE.reset(purse_token)
                 if outcome.cancelled:
                     inp = Cancelled()
                 elif outcome.error is not None:
@@ -359,12 +371,12 @@ class Runner:
                     return
                 elif journal is not None:  # the journal holds every result of the batch, those of before a resume too
                     ordered = tuple(journal.done[call.id] for call in state.messages[-1].tool_calls)
-                    inp = ToolsReturned(results=ordered, now=self._clock.now())
+                    inp = ToolsReturned(results=ordered, now=self._clock.now(), usage=children)
                 else:
-                    inp = ToolsReturned(results=outcome.value, now=self._clock.now())
+                    inp = ToolsReturned(results=outcome.value, now=self._clock.now(), usage=children)
             else:  # pragma: no cover - the loop only returns the three effects above
                 raise TypeError(f"unknown effect {effect!r}")
-            state, effects = step(state, inp, budget=self._budget, on_max_tokens=self._on_max_tokens,
+            state, effects = step(state, inp, budget=budget, on_max_tokens=self._on_max_tokens,
                                   max_continuations=self._max_continuations, output=setup.output)
             note = getattr(effects[0], "note", None) if effects else None
             if note is not None:
@@ -392,6 +404,7 @@ class Runner:
 
     async def _one_call(self, call: ToolCallPart, journal: Optional[_Journal] = None) -> Optional[ToolResultPart]:
         started = self._clock.now()
+        CALL_ID.set(call.id)  # each call runs in its own task: a tool that needs its call's id (delegate) reads it here
         if journal is not None:
             await journal.begin(call)
         try:
