@@ -3,7 +3,8 @@
 ``aisdk run --session ID`` carries on a saved conversation; ``aisdk memory list|forget`` looks after the saved notes.
 
 Exit codes of ``run`` and ``resume``: 0 the run completed, 1 it failed (or the setup is wrong), 2 it stopped on the budget,
-3 it paused to wait for an approval, 4 its answer was cut at ``max_tokens``. ``aisdk runs`` lists the saved durable runs.
+3 it paused to wait for an approval, 4 its answer was cut at ``max_tokens``, 5 its final answer never fit the output schema
+(``--output-schema`` or ``[output]``; the output is printed as JSON). ``aisdk runs`` lists the saved durable runs.
 
 ``aisdk gateway serve`` runs the local gateway that agent harnesses point at (it pins hosts, marks the cache, keeps a ledger of
 real costs and stops at a budget); ``aisdk gateway report`` sums its ledger up. A wrong gateway configuration exits with 2.
@@ -22,6 +23,7 @@ from aisdk.adapters.filememory import FileMemoryStore
 from aisdk.adapters.filerun import FileRunStore
 from aisdk.config_loader import build_agent, config_from_dict, load_config, load_gateway_config, open_agent
 from aisdk.contract.config import AgentConfig
+from aisdk.contract.output import OutputConfig
 from aisdk.contract.errors import AisdkError, ConfigError
 from aisdk.contract.events import Event, RunResult, TextDelta
 from aisdk.core.memory import describe
@@ -194,6 +196,32 @@ def _memory(args: argparse.Namespace) -> int:
     return 0
 
 
+EXIT_CODES = {"completed": 0, "budget": 2, "paused": 3, "truncated": 4, "invalid_output": 5}
+
+
+def _with_output_flags(config: AgentConfig, args: argparse.Namespace) -> AgentConfig:
+    """``--output-schema`` and ``--output-mode`` over the configuration's ``[output]``."""
+    schema, mode = getattr(args, "output_schema", None), getattr(args, "output_mode", None)
+    if schema is None and mode is None:
+        return config
+    if schema is not None:
+        base = config.output.model_dump(exclude={"json_schema", "schema_file", "model"}) if config.output else {}
+        output = OutputConfig(**{**base, "schema_file": schema, **({"mode": mode} if mode else {})})
+    elif config.output is None:
+        raise ConfigError("--output-mode needs an output schema: --output-schema FILE, or [output] in the configuration")
+    else:
+        output = config.output.model_copy(update={"mode": mode})
+    return config.model_copy(update={"output": output})
+
+
+def _print_answer(result: RunResult) -> None:
+    output = getattr(result, "output", None)  # a stand-in result in a test may not have it
+    if output is not None:
+        print(json.dumps(output, ensure_ascii=False, indent=2))
+    else:
+        print(result.text)
+
+
 def _say_truncated(result: RunResult) -> None:
     """Tell the person that the answer stopped at ``max_tokens``, so it may end in the middle."""
     if result.stop != "truncated":
@@ -204,7 +232,7 @@ def _say_truncated(result: RunResult) -> None:
 def _run(args: argparse.Namespace) -> int:
     live = _PrintText() if args.stream and not args.json else None
     try:
-        config = _config_for(args)
+        config = _with_output_flags(_config_for(args), args)
         config = config.model_copy(update={"stream": config.stream or args.stream})
         if getattr(args, "durable", False) and not config.durable.dir:
             config = config.model_copy(update={"durable": config.durable.model_copy(update={"dir": DEFAULT_RUNS})})
@@ -221,15 +249,17 @@ def _run(args: argparse.Namespace) -> int:
     if args.json:
         print(result.model_dump_json(indent=2))
     else:
-        if live is not None and live.printed:
+        if live is not None and live.printed and getattr(result, "output", None) is None:
             print()  # the text was already shown while it came: only end its line
         else:
-            print(result.text)
+            if live is not None and live.printed:
+                print()
+            _print_answer(result)
         print(_usage_line(result), file=sys.stderr)
         if result.error:
             print(f"error: {result.error}", file=sys.stderr)
         _say_paused(result)
-    return {"completed": 0, "budget": 2, "paused": 3, "truncated": 4}.get(result.stop, 1)
+    return EXIT_CODES.get(result.stop, 1)
 
 
 def _say_paused(result: RunResult) -> None:
@@ -268,12 +298,12 @@ def _resume(args: argparse.Namespace) -> int:
     if args.json:
         print(result.model_dump_json(indent=2))
     else:
-        print(result.text)
+        _print_answer(result)
         print(_usage_line(result), file=sys.stderr)
         if result.error:
             print(f"error: {result.error}", file=sys.stderr)
         _say_paused(result)
-    return {"completed": 0, "budget": 2, "paused": 3, "truncated": 4}.get(result.stop, 1)
+    return EXIT_CODES.get(result.stop, 1)
 
 
 async def _with_agent(config: AgentConfig, approver: Optional[Approver], call: Callable[[Any], Awaitable[RunResult]]) -> RunResult:
@@ -404,6 +434,11 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--durable", action="store_true",
                      help=f"keep a checkpoint of the run so it can be resumed (in {DEFAULT_RUNS} unless the configuration "
                           "has [durable] dir); a call that needs approval then pauses the run (exit code 3)")
+    run.add_argument("--output-schema", metavar="FILE", help="a JSON Schema file the final answer must fit; the answer is "
+                                                            "printed as JSON, and the exit code is 5 if it never fits")
+    run.add_argument("--output-mode", choices=["tool", "native", "prompted"],
+                     help="how the model is asked for it: an output tool (default), the provider's JSON schema mode, or JSON "
+                          "in the text")
     resume = commands.add_parser("resume", help="carry on a durable run that was interrupted or paused")
     resume.add_argument("run_id", help="the id shown by `aisdk runs`")
     resume.add_argument("--approve", action="append", default=[], metavar="CALL_ID", help="approve a call the run waits for")
