@@ -64,7 +64,7 @@ def test_the_readme_policy_refuses_the_writing_tool_it_names():
 def test_the_readme_lists_the_new_adr_skills_and_the_live_command():
     text = README.read_text(encoding="utf-8")
     for needle in ("0006-mcp-that-skills-that-chi-phi.md", "examples/skills", "tests/servers/codetools_server.py", "AISDK_LIVE=1",
-                   "test_agent_loop_search_live.py", "@modelcontextprotocol/server-filesystem", "Lát 1 đến 6"):
+                   "test_agent_loop_search_live.py", "@modelcontextprotocol/server-filesystem", "Lát 6, MCP thật và skills thật"):
         assert needle in text, needle
 
 

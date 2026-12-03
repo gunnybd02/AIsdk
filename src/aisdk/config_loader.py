@@ -229,5 +229,6 @@ def _build(config: AgentConfig, providers: Sequence[ModelProvider], tools: Seque
     return Agent(model=config.model, providers=list(given.values()), tools=all_tools, system=config.system,
                  budget=config.budget, middleware=stack, tool_middleware=tool_stack, tracers=tracers,
                  clock=clock, stream=config.stream, max_tokens=config.max_tokens, tool_search=config.tool_search,
+                 on_max_tokens=config.on_max_tokens, max_continuations=config.max_continuations,
                  extra_system=extra_system, session_store=sessions, memory=memory, recall=config.memory.recall,
                  run_store=runs, unfinished=config.durable.unfinished)

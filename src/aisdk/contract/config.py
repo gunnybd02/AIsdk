@@ -136,6 +136,10 @@ class AgentConfig(Frozen):
     fallback: tuple[str, ...] = ()
     system: Optional[str] = None
     max_tokens: int = Field(default=4096, gt=0)
+    on_max_tokens: Literal["stop", "continue"] = "stop"
+    """What to do when an answer is cut at ``max_tokens``: ``stop`` ends the run as ``truncated``, ``continue`` asks the
+    model to go on from where it stopped, at most ``max_continuations`` times in a row."""
+    max_continuations: int = Field(default=2, ge=0, le=10)
     stream: bool = False
     tools: tuple[str, ...] = ()
     budget: Budget = Field(default_factory=Budget)

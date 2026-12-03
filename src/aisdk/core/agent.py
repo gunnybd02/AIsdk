@@ -64,6 +64,9 @@ class Agent:
         clock: the clock; a test passes a fake one.
         stream: ask the provider for the answer in pieces, so text and tool calls appear in the event stream as they come.
         max_tokens: the most tokens one model answer may have.
+        on_max_tokens: what to do when an answer is cut at ``max_tokens``: ``stop`` (the default) ends the run as
+            ``truncated``, ``continue`` asks the model to go on from where it stopped.
+        max_continuations: how many times in a row the model is asked to go on (with ``on_max_tokens="continue"``).
         session_id: sent to providers that route their cache by a key; by default one key per run.
         tool_search: when enabled, show the model only the pinned tools and ``tool_search`` at first (see
             ``aisdk.core.toolsearch``). Off by default: every tool is shown on every call.
@@ -82,6 +85,7 @@ class Agent:
                  middleware: Sequence[Middleware] = (), tool_middleware: Sequence[Middleware] = (),
                  tracers: Sequence[Tracer] = (), clock: Optional[Clock] = None, stream: bool = False,
                  max_tokens: int = 4096, session_id: Optional[str] = None,
+                 on_max_tokens: Literal["stop", "continue"] = "stop", max_continuations: int = 2,
                  tool_search: Optional[ToolSearchConfig] = None, extra_system: Sequence[TextPart] = (),
                  session_store: Optional[SessionStore] = None, memory: Optional[MemoryStore] = None,
                  recall: int = 0, run_store: Optional[RunStore] = None,
@@ -109,7 +113,8 @@ class Agent:
             tools=tools,
             budget=budget or Budget(), clock=clock or SystemClock(), tracers=tracers, stream=stream,
             max_tokens=max_tokens, session_id=session_id, model_middleware=middleware,
-            tool_middleware=tool_middleware, tool_selector=selector,
+            tool_middleware=tool_middleware, tool_selector=selector, on_max_tokens=on_max_tokens,
+            max_continuations=max_continuations,
         )
 
     @staticmethod

@@ -1,0 +1,733 @@
+diff -ruN -x __pycache__ -x '*.pyc' -x .pytest_cache pristine/examples/aisdk.toml changed/examples/aisdk.toml
+--- pristine/examples/aisdk.toml	2026-12-02 08:43:37.511548219 +0000
++++ changed/examples/aisdk.toml	2026-12-03 02:07:14.369706356 +0000
+@@ -3,6 +3,8 @@
+ # fallback = ["openai/some-model"]         # tried in order when the model above fails for good
+ system = "You are a careful assistant."
+ max_tokens = 4096
++# on_max_tokens = "continue"               # an answer cut at max_tokens: "stop" ends the run as truncated, "continue"
++# max_continuations = 2                    # asks the model to go on, this many times in a row
+ stream = false
+ # tools = ["my_tools:search_orders"]       # module:function; a plain function becomes a tool
+ 
+diff -ruN -x __pycache__ -x '*.pyc' -x .pytest_cache pristine/src/aisdk/cli/main.py changed/src/aisdk/cli/main.py
+--- pristine/src/aisdk/cli/main.py	2026-12-02 11:43:24.470043174 +0000
++++ changed/src/aisdk/cli/main.py	2026-12-03 02:07:13.006274781 +0000
+@@ -3,7 +3,7 @@
+ ``aisdk run --session ID`` carries on a saved conversation; ``aisdk memory list|forget`` looks after the saved notes.
+ 
+ Exit codes of ``run`` and ``resume``: 0 the run completed, 1 it failed (or the setup is wrong), 2 it stopped on the budget,
+-3 it paused to wait for an approval. ``aisdk runs`` lists the saved durable runs.
++3 it paused to wait for an approval, 4 its answer was cut at ``max_tokens``. ``aisdk runs`` lists the saved durable runs.
+ """
+ import argparse
+ import asyncio
+@@ -32,6 +32,8 @@
+ # fallback = ["openai/some-model"]         # tried in order when the model above fails for good
+ system = "You are a careful assistant."
+ max_tokens = 4096
++# on_max_tokens = "continue"               # an answer cut at max_tokens: "stop" ends the run as truncated, "continue"
++# max_continuations = 2                    # asks the model to go on, this many times in a row
+ stream = false
+ # tools = ["my_tools:search_orders"]       # module:function; a plain function becomes a tool
+ 
+@@ -186,6 +188,13 @@
+     return 0
+ 
+ 
++def _say_truncated(result: RunResult) -> None:
++    """Tell the person that the answer stopped at ``max_tokens``, so it may end in the middle."""
++    if result.stop != "truncated":
++        return
++    print("the answer was cut at max_tokens: raise max_tokens, or set on_max_tokens = \"continue\"", file=sys.stderr)
++
++
+ def _run(args: argparse.Namespace) -> int:
+     live = _PrintText() if args.stream and not args.json else None
+     try:
+@@ -202,6 +211,7 @@
+     except AisdkError as e:
+         print(f"error: {e}", file=sys.stderr)
+         return 1
++    _say_truncated(result)
+     if args.json:
+         print(result.model_dump_json(indent=2))
+     else:
+@@ -213,7 +223,7 @@
+         if result.error:
+             print(f"error: {result.error}", file=sys.stderr)
+         _say_paused(result)
+-    return {"completed": 0, "budget": 2, "paused": 3}.get(result.stop, 1)
++    return {"completed": 0, "budget": 2, "paused": 3, "truncated": 4}.get(result.stop, 1)
+ 
+ 
+ def _say_paused(result: RunResult) -> None:
+@@ -248,6 +258,7 @@
+     except AisdkError as e:
+         print(f"error: {e}", file=sys.stderr)
+         return 1
++    _say_truncated(result)
+     if args.json:
+         print(result.model_dump_json(indent=2))
+     else:
+@@ -256,7 +267,7 @@
+         if result.error:
+             print(f"error: {result.error}", file=sys.stderr)
+         _say_paused(result)
+-    return {"completed": 0, "budget": 2, "paused": 3}.get(result.stop, 1)
++    return {"completed": 0, "budget": 2, "paused": 3, "truncated": 4}.get(result.stop, 1)
+ 
+ 
+ async def _with_agent(config: AgentConfig, approver: Optional[Approver], call: Callable[[Any], Awaitable[RunResult]]) -> RunResult:
+diff -ruN -x __pycache__ -x '*.pyc' -x .pytest_cache pristine/src/aisdk/config_loader.py changed/src/aisdk/config_loader.py
+--- pristine/src/aisdk/config_loader.py	2026-12-02 14:50:38.262984554 +0000
++++ changed/src/aisdk/config_loader.py	2026-12-03 02:04:36.646915747 +0000
+@@ -229,5 +229,6 @@
+     return Agent(model=config.model, providers=list(given.values()), tools=all_tools, system=config.system,
+                  budget=config.budget, middleware=stack, tool_middleware=tool_stack, tracers=tracers,
+                  clock=clock, stream=config.stream, max_tokens=config.max_tokens, tool_search=config.tool_search,
++                 on_max_tokens=config.on_max_tokens, max_continuations=config.max_continuations,
+                  extra_system=extra_system, session_store=sessions, memory=memory, recall=config.memory.recall,
+                  run_store=runs, unfinished=config.durable.unfinished)
+diff -ruN -x __pycache__ -x '*.pyc' -x .pytest_cache pristine/src/aisdk/contract/__init__.py changed/src/aisdk/contract/__init__.py
+--- pristine/src/aisdk/contract/__init__.py	2026-12-02 11:30:14.472209832 +0000
++++ changed/src/aisdk/contract/__init__.py	2026-12-03 02:03:51.312422753 +0000
+@@ -13,9 +13,9 @@
+     PolicyRule, RetryConfig, SessionConfig, ToolSearchConfig,
+ )
+ from aisdk.contract.events import (
+-    ApprovalDecided, ApprovalRequested, BudgetExceeded, ContextCompacted, Event, EventBase, MemoryRecalled,
+-    ModelFallback, ModelRequested, ModelResponded, PolicyDecided, Retrying, RunFinished, RunResult, RunStarted,
+-    ResultStop, RunPaused, RunResumed, SessionLoaded, TextDelta, ToolCallDelta, ToolRequested, ToolReturned,
++    AnswerTruncated, ApprovalDecided, ApprovalRequested, BudgetExceeded, ContextCompacted, Event, EventBase,
++    MemoryRecalled, ModelFallback, ModelRequested, ModelResponded, PolicyDecided, Retrying, RunFinished, RunResult,
++    RunStarted, ResultStop, RunPaused, RunResumed, SessionLoaded, TextDelta, ToolCallDelta, ToolRequested, ToolReturned,
+ )
+ from aisdk.contract.durable import PendingApproval, RunCheckpoint, RunStatus
+ from aisdk.contract.memory import MemoryItem, Session
+@@ -32,15 +32,16 @@
+     "McpServerConfig", "PolicyConfig", "PolicyRule", "ToolSearchConfig", "ContextConfig", "InstructionsConfig",
+     "MemoryConfig", "SessionConfig", "ContextCompacted", "MemoryRecalled", "SessionLoaded", "MemoryItem", "Session",
+     "DurableConfig", "PendingApproval", "RunCheckpoint", "RunStatus", "RunPaused", "RunResumed", "ResultStop",
++    "AnswerTruncated",
+ ]
+ 
+ _MODELS: tuple[type[BaseModel], ...] = (
+     AgentConfig, Budget, CacheConfig, RetryConfig, Message, TextPart, ToolCallPart, ToolResultPart, ModelRequest,
+     ModelResponse, StreamChunk, ToolSpec, Usage, Price, RunResult, RunStarted, ModelRequested, TextDelta,
+-    ToolCallDelta, ModelResponded, Retrying, ModelFallback, ToolRequested, ToolReturned, BudgetExceeded, RunFinished,
+-    PolicyRule, PolicyConfig, McpServerConfig, ToolSearchConfig, PolicyDecided, ApprovalRequested, ApprovalDecided,
+-    SessionConfig, ContextConfig, MemoryConfig, InstructionsConfig, SessionLoaded, ContextCompacted, MemoryRecalled,
+-    MemoryItem, Session, DurableConfig, PendingApproval, RunCheckpoint, RunPaused, RunResumed,
++    ToolCallDelta, ModelResponded, AnswerTruncated, Retrying, ModelFallback, ToolRequested, ToolReturned, BudgetExceeded,
++    RunFinished, PolicyRule, PolicyConfig, McpServerConfig, ToolSearchConfig, PolicyDecided, ApprovalRequested,
++    ApprovalDecided, SessionConfig, ContextConfig, MemoryConfig, InstructionsConfig, SessionLoaded, ContextCompacted,
++    MemoryRecalled, MemoryItem, Session, DurableConfig, PendingApproval, RunCheckpoint, RunPaused, RunResumed,
+ )
+ 
+ 
+diff -ruN -x __pycache__ -x '*.pyc' -x .pytest_cache pristine/src/aisdk/contract/config.py changed/src/aisdk/contract/config.py
+--- pristine/src/aisdk/contract/config.py	2026-12-02 14:46:07.707471437 +0000
++++ changed/src/aisdk/contract/config.py	2026-12-03 02:03:54.308546234 +0000
+@@ -136,6 +136,10 @@
+     fallback: tuple[str, ...] = ()
+     system: Optional[str] = None
+     max_tokens: int = Field(default=4096, gt=0)
++    on_max_tokens: Literal["stop", "continue"] = "stop"
++    """What to do when an answer is cut at ``max_tokens``: ``stop`` ends the run as ``truncated``, ``continue`` asks the
++    model to go on from where it stopped, at most ``max_continuations`` times in a row."""
++    max_continuations: int = Field(default=2, ge=0, le=10)
+     stream: bool = False
+     tools: tuple[str, ...] = ()
+     budget: Budget = Field(default_factory=Budget)
+diff -ruN -x __pycache__ -x '*.pyc' -x .pytest_cache pristine/src/aisdk/contract/events.py changed/src/aisdk/contract/events.py
+--- pristine/src/aisdk/contract/events.py	2026-12-02 11:30:14.471521823 +0000
++++ changed/src/aisdk/contract/events.py	2026-12-03 02:03:45.998052547 +0000
+@@ -14,7 +14,8 @@
+ from aisdk.contract.usage import Usage
+ 
+ RunStop = Literal["completed", "budget", "cancelled", "error"]
+-ResultStop = Literal["completed", "budget", "cancelled", "error", "paused"]  # RunStop, and a run waiting for a person
++# RunStop, a run waiting for a person, and a run whose last answer was cut at ``max_tokens``.
++ResultStop = Literal["completed", "budget", "cancelled", "error", "paused", "truncated"]
+ BudgetKind = Literal["steps", "tokens", "seconds", "usd"]
+ 
+ 
+@@ -68,6 +69,16 @@
+     usage: Usage
+ 
+ 
++class AnswerTruncated(EventBase):
++    """An answer stopped at ``max_tokens``, so it may end in the middle. ``step`` is the model call that was cut and
++    ``continuing`` says whether the agent asks the model to go on."""
++
++    type: Literal["answer_truncated"] = "answer_truncated"
++    step: int
++    output_tokens: int
++    continuing: bool
++
++
+ class Retrying(EventBase):
+     """A model call failed and will be tried again."""
+ 
+@@ -206,7 +217,7 @@
+ 
+ Event = Annotated[
+     Union[
+-        RunStarted, ModelRequested, TextDelta, ToolCallDelta, ModelResponded, Retrying, ModelFallback,
++        RunStarted, ModelRequested, TextDelta, ToolCallDelta, ModelResponded, AnswerTruncated, Retrying, ModelFallback,
+         ToolRequested, ToolReturned, BudgetExceeded, RunFinished, PolicyDecided, ApprovalRequested, ApprovalDecided,
+         SessionLoaded, ContextCompacted, MemoryRecalled, RunResumed, RunPaused,
+     ],
+diff -ruN -x __pycache__ -x '*.pyc' -x .pytest_cache pristine/src/aisdk/core/agent.py changed/src/aisdk/core/agent.py
+--- pristine/src/aisdk/core/agent.py	2026-12-02 11:41:34.643753915 +0000
++++ changed/src/aisdk/core/agent.py	2026-12-03 02:04:34.654573687 +0000
+@@ -64,6 +64,9 @@
+         clock: the clock; a test passes a fake one.
+         stream: ask the provider for the answer in pieces, so text and tool calls appear in the event stream as they come.
+         max_tokens: the most tokens one model answer may have.
++        on_max_tokens: what to do when an answer is cut at ``max_tokens``: ``stop`` (the default) ends the run as
++            ``truncated``, ``continue`` asks the model to go on from where it stopped.
++        max_continuations: how many times in a row the model is asked to go on (with ``on_max_tokens="continue"``).
+         session_id: sent to providers that route their cache by a key; by default one key per run.
+         tool_search: when enabled, show the model only the pinned tools and ``tool_search`` at first (see
+             ``aisdk.core.toolsearch``). Off by default: every tool is shown on every call.
+@@ -82,6 +85,7 @@
+                  middleware: Sequence[Middleware] = (), tool_middleware: Sequence[Middleware] = (),
+                  tracers: Sequence[Tracer] = (), clock: Optional[Clock] = None, stream: bool = False,
+                  max_tokens: int = 4096, session_id: Optional[str] = None,
++                 on_max_tokens: Literal["stop", "continue"] = "stop", max_continuations: int = 2,
+                  tool_search: Optional[ToolSearchConfig] = None, extra_system: Sequence[TextPart] = (),
+                  session_store: Optional[SessionStore] = None, memory: Optional[MemoryStore] = None,
+                  recall: int = 0, run_store: Optional[RunStore] = None,
+@@ -109,7 +113,8 @@
+             tools=tools,
+             budget=budget or Budget(), clock=clock or SystemClock(), tracers=tracers, stream=stream,
+             max_tokens=max_tokens, session_id=session_id, model_middleware=middleware,
+-            tool_middleware=tool_middleware, tool_selector=selector,
++            tool_middleware=tool_middleware, tool_selector=selector, on_max_tokens=on_max_tokens,
++            max_continuations=max_continuations,
+         )
+ 
+     @staticmethod
+diff -ruN -x __pycache__ -x '*.pyc' -x .pytest_cache pristine/src/aisdk/core/loop.py changed/src/aisdk/core/loop.py
+--- pristine/src/aisdk/core/loop.py	2026-12-02 14:47:46.256512717 +0000
++++ changed/src/aisdk/core/loop.py	2026-12-03 02:07:42.577231323 +0000
+@@ -7,11 +7,11 @@
+ At most one effect comes back from a step: call the model, run tools, or finish.
+ """
+ from dataclasses import dataclass, field, replace
+-from typing import Optional, Union
++from typing import Literal, Optional, Union
+ 
+ from aisdk.contract.config import Budget
+ from aisdk.contract.events import RunStop
+-from aisdk.contract.messages import Message, ToolCallPart, ToolResultPart
++from aisdk.contract.messages import Message, TextPart, ToolCallPart, ToolResultPart
+ from aisdk.contract.model import ModelResponse
+ from aisdk.contract.usage import Usage
+ from aisdk.core.budget import BudgetHit, check_budget
+@@ -26,6 +26,8 @@
+     steps: int = 0  # model calls answered so far
+     started_at: float = 0.0
+     done: bool = False
++    continuations: int = 0  # answers cut at max_tokens in a row that the agent asked to continue
++    chain: tuple[str, ...] = ()  # the texts of the cut answers of the chain in progress, in order
+ 
+ 
+ # --- what goes in --------------------------------------------------------------------------------------------------
+@@ -85,12 +87,14 @@
+ 
+ @dataclass(frozen=True)
+ class Finish:
+-    """The run is over."""
++    """The run is over. ``truncated`` says the last answer was cut at ``max_tokens``: the run then ends as ``completed``
++    with ``RunResult.stop == "truncated"``."""
+ 
+     stop: RunStop
+     text: str = ""
+     hit: Optional[BudgetHit] = None
+     error: Optional[str] = None
++    truncated: bool = False
+ 
+ 
+ Effect = Union[CallModel, RunTools, Finish]
+@@ -104,9 +108,9 @@
+ 
+ 
+ def _finish(state: RunState, stop: RunStop, *, hit: Optional[BudgetHit] = None, error: Optional[str] = None,
+-            text: Optional[str] = None) -> tuple[RunState, list[Effect]]:
++            text: Optional[str] = None, truncated: bool = False) -> tuple[RunState, list[Effect]]:
+     final = text if text is not None else _last_assistant_text(state.messages)
+-    return replace(state, done=True), [Finish(stop=stop, text=final, hit=hit, error=error)]
++    return replace(state, done=True), [Finish(stop=stop, text=final, hit=hit, error=error, truncated=truncated)]
+ 
+ 
+ def _go_on(state: RunState, now: float, budget: Budget) -> tuple[RunState, list[Effect]]:
+@@ -117,13 +121,35 @@
+     return state, [CallModel(step=state.steps + 1)]
+ 
+ 
+-def step(state: RunState, event_in: Input, *, budget: Budget) -> tuple[RunState, list[Effect]]:
++# What the agent says to the model when an answer was cut at ``max_tokens`` and it asks it to go on.
++CONTINUE_PROMPT = "Continue exactly where you stopped. Do not repeat anything you already wrote."
++
++
++def _cut(state: RunState, response: ModelResponse, now: float, budget: Budget, *,
++         on_max_tokens: Literal["stop", "continue"], max_continuations: int) -> tuple[RunState, list[Effect]]:
++    """The answer stopped at ``max_tokens``: end the run, or ask the model to go on from where it stopped."""
++    chain = state.chain + (response.text,)
++    cut = replace(state, chain=chain)
++    if on_max_tokens == "continue" and state.continuations < max_continuations:
++        hit = check_budget(budget, steps=cut.steps, usage=cut.usage, elapsed=now - state.started_at)
++        if hit is not None:  # the continuation would be one model call too many
++            return _finish(cut, "budget", hit=hit, text="".join(chain))
++        asked = replace(cut, continuations=state.continuations + 1,
++                        messages=cut.messages + (Message.user(CONTINUE_PROMPT),))
++        return asked, [CallModel(step=asked.steps + 1)]
++    return _finish(cut, "completed", text="".join(chain), truncated=True)
++
++
++def step(state: RunState, event_in: Input, *, budget: Budget, on_max_tokens: Literal["stop", "continue"] = "stop",
++         max_continuations: int = 2) -> tuple[RunState, list[Effect]]:
+     """One turn of the loop.
+ 
+     Args:
+         state: what the run knows now.
+         event_in: what just happened.
+         budget: the caps of the run.
++        on_max_tokens: ``stop`` ends a run whose answer was cut at ``max_tokens``, ``continue`` asks the model to go on.
++        max_continuations: how many times in a row the model is asked to go on.
+ 
+     Returns:
+         The new state, and a list with the one thing to do next (empty once the run is done).
+@@ -139,14 +165,22 @@
+         return _go_on(started, event_in.now, budget)
+     if isinstance(event_in, ModelReturned):
+         response = event_in.response
++        cut = response.stop_reason == "max_tokens"
++        content = response.content
++        if cut:  # a half-written tool call must not run: drop it and keep the text of the answer
++            content = tuple(part for part in content if not isinstance(part, ToolCallPart)) or (TextPart(text=""),)
+         answered = replace(
+             state,
+-            messages=state.messages + (Message(role="assistant", content=response.content, extra=dict(response.extra)),),
++            messages=state.messages + (Message(role="assistant", content=content, extra=dict(response.extra)),),
+             usage=state.usage.plus(response.usage),
+             steps=state.steps + 1,
+         )
+-        if not response.tool_calls:
+-            return _finish(answered, "completed", text=response.text)
++        if cut:
++            return _cut(answered, response, event_in.now, budget, on_max_tokens=on_max_tokens,
++                        max_continuations=max_continuations)
++        if not response.tool_calls:  # the answer is final: the whole chain of cut answers and this one are the text
++            return _finish(answered, "completed", text="".join(state.chain) + response.text)
++        answered = replace(answered, continuations=0, chain=())  # an answer that is not cut ends the chain
+         hit = check_budget(budget, steps=answered.steps, usage=answered.usage, elapsed=event_in.now - state.started_at)
+         if hit is not None:
+             return _finish(answered, "budget", hit=hit, text=response.text)
+diff -ruN -x __pycache__ -x '*.pyc' -x .pytest_cache pristine/src/aisdk/core/runner.py changed/src/aisdk/core/runner.py
+--- pristine/src/aisdk/core/runner.py	2026-12-02 11:40:35.497026332 +0000
++++ changed/src/aisdk/core/runner.py	2026-12-03 02:07:44.092834465 +0000
+@@ -13,8 +13,8 @@
+ from aisdk.contract.durable import PendingApproval, RunCheckpoint
+ from aisdk.contract.errors import ConfigError, ServerError, ToolError
+ from aisdk.contract.events import (
+-    BudgetExceeded, Event, ModelRequested, ModelResponded, RunFinished, RunPaused, RunResult, RunResumed, RunStarted,
+-    TextDelta, ToolCallDelta, ToolRequested, ToolReturned,
++    AnswerTruncated, BudgetExceeded, Event, ModelRequested, ModelResponded, RunFinished, RunPaused, RunResult,
++    RunResumed, RunStarted, TextDelta, ToolCallDelta, ToolRequested, ToolReturned,
+ )
+ from aisdk.contract.messages import Message, TextPart, ToolCallPart, ToolResultPart
+ from aisdk.contract.model import ModelRequest, ModelResponse, ToolSpec, split_model
+@@ -80,10 +80,13 @@
+ 
+ @dataclass
+ class _Holder:
+-    """Gives the caller of ``_execute`` the last state of the run, and what ``on_done`` returned."""
++    """Gives the caller of ``_execute`` the last state of the run, and what ``on_done`` returned. ``stop`` is the stop of
++    the result when it is not the one of ``RunFinished``: a run whose answer was cut at ``max_tokens`` ends as
++    ``truncated``, though the event still says ``completed``."""
+ 
+     state: RunState = field(default_factory=RunState)
+     extras: dict = field(default_factory=dict)
++    stop: Optional[str] = None
+ 
+ 
+ @dataclass(frozen=True)
+@@ -175,7 +178,8 @@
+     def __init__(self, *, router: ModelRouter, model: str, system: tuple[TextPart, ...], tools: Sequence[Tool],
+                  budget: Budget, clock: Clock, tracers: Sequence[Tracer], stream: bool, max_tokens: int,
+                  session_id: Optional[str], model_middleware: Sequence[Middleware],
+-                 tool_middleware: Sequence[Middleware], tool_selector: Optional[ToolSelector] = None) -> None:
++                 tool_middleware: Sequence[Middleware], tool_selector: Optional[ToolSelector] = None,
++                 on_max_tokens: Literal["stop", "continue"] = "stop", max_continuations: int = 2) -> None:
+         self._model = model
+         self._system = system
+         self._tools: Mapping[str, Tool] = {tool.spec.name: tool for tool in tools}
+@@ -186,6 +190,8 @@
+         self._tracers = tuple(tracers)
+         self._stream = stream
+         self._max_tokens = max_tokens
++        self._on_max_tokens = on_max_tokens
++        self._max_continuations = max_continuations
+         self._session_id = session_id
+         self._model_call: Callable[[Any], Awaitable[Any]] = compose(model_middleware, router.route)
+         self._tool_call: Callable[[Any], Awaitable[Any]] = compose(tool_middleware, self._run_tool)
+@@ -210,9 +216,9 @@
+                              steps=holder.state.steps, messages=holder.state.messages, events=tuple(events),
+                              pending=holder.extras.get("pending", ()))
+         assert isinstance(finished, RunFinished)
+-        return RunResult(run_id=finished.run_id, stop=finished.stop, text=finished.text, usage=finished.usage,
+-                         steps=holder.state.steps, messages=holder.state.messages, events=tuple(events),
+-                         error=finished.error, session_id=holder.extras.get("session_id"),
++        return RunResult(run_id=finished.run_id, stop=holder.stop or finished.stop, text=finished.text,
++                         usage=finished.usage, steps=holder.state.steps, messages=holder.state.messages,
++                         events=tuple(events), error=finished.error, session_id=holder.extras.get("session_id"),
+                          session_version=holder.extras.get("session_version"))
+ 
+     # --- the run ---------------------------------------------------------------------------------------------------
+@@ -262,16 +268,19 @@
+         if journal is not None and not isinstance(effects[0], Finish):
+             journal.snapshot = state
+             await journal.save()
++        cut: Optional[tuple[int, int]] = None  # the step and the output tokens of an answer cut at max_tokens
+         while True:
+             holder.state = state
+             effect = effects[0]
+             if isinstance(effect, Finish):
+                 if setup.on_done is not None:  # saved whatever way the run ended: done, failed, cancelled or over budget
+                     holder.extras = dict(await setup.on_done(state.messages))
++                if effect.truncated:  # the answer was cut: the result says so, the event keeps its own schema
++                    holder.stop = "truncated"
+                 if journal is not None:
+                     journal.clear()
+                     journal.snapshot = state
+-                    await journal.save("finished", stop=effect.stop, text=effect.text, error=effect.error)
++                    await journal.save("finished", stop=holder.stop or effect.stop, text=effect.text, error=effect.error)
+                 if effect.hit is not None:
+                     yield publish(BudgetExceeded(kind=effect.hit.kind, limit=effect.hit.limit, used=effect.hit.used))
+                 yield publish(RunFinished(stop=effect.stop, text=effect.text, usage=state.usage, error=effect.error))
+@@ -299,6 +308,8 @@
+                     yield publish(ModelResponded(step=effect.step, model=response.model,
+                                                  stop_reason=response.stop_reason, usage=response.usage))
+                     inp = ModelReturned(response=response, now=self._clock.now())
++                    if response.stop_reason == "max_tokens":
++                        cut = (effect.step, response.usage.output_tokens)
+             elif isinstance(effect, RunTools):
+                 for call in effect.calls:
+                     yield publish(ToolRequested(call_id=call.id, name=call.name, arguments=call.arguments))
+@@ -326,7 +337,13 @@
+                     inp = ToolsReturned(results=outcome.value, now=self._clock.now())
+             else:  # pragma: no cover - the loop only returns the three effects above
+                 raise TypeError(f"unknown effect {effect!r}")
+-            state, effects = step(state, inp, budget=self._budget)
++            state, effects = step(state, inp, budget=self._budget, on_max_tokens=self._on_max_tokens,
++                                  max_continuations=self._max_continuations)
++            if cut is not None:
++                step_cut, output_tokens = cut
++                cut = None
++                yield publish(AnswerTruncated(step=step_cut, output_tokens=output_tokens,
++                                              continuing=isinstance(effects[0], CallModel)))
+             if journal is not None:
+                 journal.clear()
+                 journal.snapshot = state
+diff -ruN -x __pycache__ -x '*.pyc' -x .pytest_cache pristine/tests/test_truncation.py changed/tests/test_truncation.py
+--- pristine/tests/test_truncation.py	1970-01-01 00:00:00.000000000 +0000
++++ changed/tests/test_truncation.py	2026-12-03 02:06:40.225650954 +0000
+@@ -0,0 +1,294 @@
++"""Answers cut at ``max_tokens``: the run says so, and the agent may ask the model to go on from where it stopped."""
++import asyncio
++from typing import get_args
++
++import pytest
++from pydantic import TypeAdapter, ValidationError
++
++from aisdk import contract
++from aisdk.cli import main as cli
++from aisdk.cli.main import main
++from aisdk.config_loader import build_agent, config_from_dict, open_agent
++from aisdk.contract import (
++    AgentConfig, AnswerTruncated, Budget, Event, Message, ModelResponse, ResultStop, RunFinished, RunResult, TextPart,
++    ToolCallPart, Usage, export_schemas,
++)
++from aisdk.core import Agent, function_tool
++from aisdk.core.loop import (
++    CONTINUE_PROMPT, CallModel, Finish, ModelReturned, RunState, RunTools, Start, ToolsReturned, step,
++)
++from aisdk.core.runstore import InMemoryRunStore
++from aisdk.core.session import InMemorySessionStore
++from aisdk.testkit import FakeClock, FakeModel, text_response, tool_call_response
++
++BUDGET = Budget()
++
++
++def run(coro):
++    return asyncio.run(coro)
++
++
++def cut_response(text: str = "", *calls: tuple[str, dict], output_tokens: int = 5) -> ModelResponse:
++    """A scripted answer the provider stopped at ``max_tokens``: the text so far, and maybe half a tool call."""
++    parts: list = [TextPart(text=text)] if text else []
++    parts += [ToolCallPart(id=f"call_{i}", name=name, arguments=arguments) for i, (name, arguments) in enumerate(calls, 1)]
++    return ModelResponse(model="", content=tuple(parts), stop_reason="max_tokens",
++                         usage=Usage(input_tokens=10, output_tokens=output_tokens))
++
++
++def started(text="hi"):
++    return step(RunState(), Start(task=(Message.user(text),), now=100.0), budget=BUDGET)
++
++
++def cuts(result: RunResult) -> list[AnswerTruncated]:
++    return [e for e in result.events if isinstance(e, AnswerTruncated)]
++
++
++# --- the contract ---------------------------------------------------------------------------------------------------
++def test_the_result_may_stop_as_truncated_and_the_event_says_which_answer_was_cut():
++    assert "truncated" in get_args(ResultStop)
++    assert "truncated" not in get_args(RunFinished.model_fields["stop"].annotation), "RunFinished keeps its schema"
++    assert "truncated" not in str(export_schemas()["RunFinished"])
++    event = AnswerTruncated(step=2, output_tokens=4096, continuing=True)
++    assert (event.type, event.step, event.output_tokens, event.continuing) == ("answer_truncated", 2, 4096, True)
++    assert TypeAdapter(Event).validate_json(event.model_dump_json()) == event
++    assert "AnswerTruncated" in contract.__all__ and contract.AnswerTruncated is AnswerTruncated
++    assert "AnswerTruncated" in export_schemas()
++
++
++def test_a_truncated_result_round_trips():
++    result = RunResult(run_id="r", stop="truncated", text="half", usage=Usage(), steps=1, messages=(),
++                       events=(AnswerTruncated(step=1, output_tokens=3, continuing=False),))
++    assert RunResult.model_validate_json(result.model_dump_json()) == result
++
++
++def test_the_configuration_says_what_to_do_and_how_many_times():
++    config = AgentConfig(model="a/b")
++    assert (config.on_max_tokens, config.max_continuations) == ("stop", 2)
++    assert AgentConfig(model="a/b", on_max_tokens="continue", max_continuations=0).max_continuations == 0
++    with pytest.raises(ValidationError):
++        AgentConfig(model="a/b", on_max_tokens="retry")  # type: ignore[arg-type]
++    for bad in (-1, 11):
++        with pytest.raises(ValidationError):
++            AgentConfig(model="a/b", max_continuations=bad)
++
++
++# --- the loop -------------------------------------------------------------------------------------------------------
++def test_a_cut_answer_ends_the_run_as_completed_and_truncated():
++    state, _ = started()
++    state, effects = step(state, ModelReturned(cut_response("half an ans"), now=101.0), budget=BUDGET)
++    assert effects == [Finish(stop="completed", text="half an ans", truncated=True)]
++    assert state.done and state.steps == 1 and state.usage.output_tokens == 5
++    assert [m.role for m in state.messages] == ["user", "assistant"] and state.messages[-1].text == "half an ans"
++
++
++def test_a_tool_call_cut_in_the_middle_is_not_run_and_is_taken_out_of_the_message():
++    state, _ = started()
++    after, effects = step(state, ModelReturned(cut_response("let me look", ("read", {"path": "a"})), now=101.0),
++                          budget=BUDGET)
++    assert not any(isinstance(e, RunTools) for e in effects)
++    assert effects[0].truncated and effects[0].text == "let me look"
++    kept = after.messages[-1]
++    assert kept.role == "assistant" and kept.text == "let me look" and kept.tool_calls == ()
++
++
++def test_a_cut_answer_that_is_only_a_tool_call_keeps_an_empty_text():
++    state, _ = started()
++    after, effects = step(state, ModelReturned(cut_response("", ("read", {"path": "a"})), now=101.0), budget=BUDGET)
++    assert after.messages[-1].content == (TextPart(text=""),) and after.messages[-1].tool_calls == ()
++    assert effects[0].truncated and effects[0].text == ""
++
++
++def test_continue_keeps_the_cut_answer_asks_the_model_to_go_on_and_joins_the_chain():
++    state, _ = started()
++    state, effects = step(state, ModelReturned(cut_response("one "), now=101.0), budget=BUDGET,
++                          on_max_tokens="continue")
++    assert effects == [CallModel(step=2)]
++    assert (state.continuations, state.chain) == (1, ("one ",)) and not state.done
++    assert state.messages[-1].role == "user" and state.messages[-1].text == CONTINUE_PROMPT
++    assert [m.role for m in state.messages] == ["user", "assistant", "user"]
++    assert state.messages[1].text == "one ", "the cut answer stays in the conversation"
++    state, effects = step(state, ModelReturned(text_response("two"), now=102.0), budget=BUDGET,
++                          on_max_tokens="continue")
++    assert effects == [Finish(stop="completed", text="one two")] and not effects[0].truncated
++
++
++def test_after_the_last_continuation_a_cut_answer_ends_the_run_with_the_whole_chain():
++    state, _ = started()
++    state, effects = step(state, ModelReturned(cut_response("one "), now=101.0), budget=BUDGET,
++                          on_max_tokens="continue", max_continuations=1)
++    assert effects == [CallModel(step=2)]
++    state, effects = step(state, ModelReturned(cut_response("two"), now=102.0), budget=BUDGET,
++                          on_max_tokens="continue", max_continuations=1)
++    assert effects == [Finish(stop="completed", text="one two", truncated=True)] and state.done
++
++
++def test_no_continuation_at_all_behaves_like_stop():
++    state, _ = started()
++    _, effects = step(state, ModelReturned(cut_response("half"), now=101.0), budget=BUDGET,
++                      on_max_tokens="continue", max_continuations=0)
++    assert effects == [Finish(stop="completed", text="half", truncated=True)]
++
++
++def test_the_budget_is_checked_before_a_continuation_and_it_wins_over_truncated():
++    state, _ = started()
++    _, effects = step(state, ModelReturned(cut_response("half"), now=101.0), budget=Budget(max_steps=1),
++                      on_max_tokens="continue")
++    assert effects[0].stop == "budget" and effects[0].hit.kind == "steps" and not effects[0].truncated
++    assert effects[0].text == "half"
++
++
++def test_an_answer_that_is_not_cut_starts_the_chain_again():
++    state, _ = started()
++    state, _ = step(state, ModelReturned(cut_response("one "), now=101.0), budget=BUDGET,
++                    on_max_tokens="continue", max_continuations=1)
++    state, effects = step(state, ModelReturned(tool_call_response(("a", {})), now=102.0), budget=BUDGET,
++                          on_max_tokens="continue", max_continuations=1)
++    assert isinstance(effects[0], RunTools) and (state.continuations, state.chain) == (0, ())
++    state, effects = step(state, ToolsReturned(results=(), now=103.0), budget=BUDGET)
++    assert effects == [CallModel(step=3)]
++    state, effects = step(state, ModelReturned(cut_response("two "), now=104.0), budget=BUDGET,
++                          on_max_tokens="continue", max_continuations=1)
++    assert effects == [CallModel(step=4)], "the count of continuations in a row began again"
++
++
++# --- through the agent ----------------------------------------------------------------------------------------------
++def test_a_cut_answer_ends_the_run_as_truncated_right_before_run_finished():
++    model = FakeModel([cut_response("half an answer", output_tokens=7)])
++    result = Agent(model="fake/x", providers=[model]).run_sync("hi")
++    assert (result.stop, result.text, result.error, result.steps) == ("truncated", "half an answer", None, 1)
++    assert [e.type for e in result.events][-3:] == ["model_responded", "answer_truncated", "run_finished"]
++    event = result.events[-2]
++    assert isinstance(event, AnswerTruncated) and (event.step, event.output_tokens, event.continuing) == (1, 7, False)
++    assert isinstance(result.events[-1], RunFinished) and result.events[-1].stop == "completed"
++    assert result.events[-1].text == "half an answer"
++
++
++def test_the_agent_can_ask_the_model_to_go_on_and_the_answer_is_the_whole_chain():
++    model = FakeModel([cut_response("one "), cut_response("two "), text_response("three")])
++    result = Agent(model="fake/x", providers=[model], on_max_tokens="continue", max_continuations=2).run_sync("go")
++    assert (result.stop, result.text, result.steps) == ("completed", "one two three", 3)
++    assert model.requests[1].messages[-1].text == CONTINUE_PROMPT
++    assert model.requests[1].messages[1].text == "one ", "the cut answer goes back to the model"
++    assert [(e.step, e.continuing) for e in cuts(result)] == [(1, True), (2, True)]
++    assert result.events[-1].stop == "completed"
++
++
++def test_when_the_continuations_run_out_the_run_ends_truncated_with_the_whole_chain():
++    model = FakeModel([cut_response("one "), cut_response("two "), cut_response("three")])
++    result = Agent(model="fake/x", providers=[model], on_max_tokens="continue", max_continuations=2).run_sync("go")
++    assert (result.stop, result.text, result.steps) == ("truncated", "one two three", 3)
++    assert model.calls == 3 and result.error is None
++    assert [(e.step, e.continuing) for e in cuts(result)] == [(1, True), (2, True), (3, False)]
++    assert result.events[-1].stop == "completed" and result.events[-2].type == "answer_truncated"
++
++
++def test_a_tool_call_cut_in_the_middle_is_never_run():
++    called = []
++
++    @function_tool
++    def add(a: int, b: int) -> int:
++        """Add two numbers."""
++        called.append((a, b))
++        return a + b
++
++    model = FakeModel([cut_response("looking", ("add", {"a": 1, "b": 2}))])
++    result = Agent(model="fake/x", providers=[model], tools=[add]).run_sync("1+2?")
++    assert called == [] and result.steps == 1 and model.calls == 1
++    assert result.stop == "truncated" and result.text == "looking"
++    assert result.messages[-1].role == "assistant" and result.messages[-1].tool_calls == ()
++    assert not [e for e in result.events if e.type.startswith("tool_")]
++
++
++def test_a_budget_hit_before_a_continuation_stops_the_run_on_the_budget():
++    model = FakeModel([cut_response("half")])
++    result = Agent(model="fake/x", providers=[model], budget=Budget(max_steps=1),
++                   on_max_tokens="continue").run_sync("go")
++    assert (result.stop, result.text, result.steps) == ("budget", "half", 1)
++    assert model.calls == 1 and result.events[-1].stop == "budget"
++
++
++@function_tool
++def add(a: int, b: int) -> int:
++    """Add two numbers."""
++    return a + b
++
++
++def test_a_chain_that_ends_with_tool_calls_goes_on_as_usual():
++    model = FakeModel([cut_response("one "), tool_call_response(("add", {"a": 1, "b": 2})), text_response("done")])
++    result = Agent(model="fake/x", providers=[model], tools=[add], on_max_tokens="continue").run_sync("go")
++    assert (result.stop, result.text, result.steps) == ("completed", "done", 3)
++    assert model.requests[2].messages[-1].content[0].content == "3", "the tool ran and its result went back"
++
++
++def test_the_session_saves_the_cut_answer_as_usual():
++    sessions = InMemorySessionStore()
++    model = FakeModel([cut_response("half")])
++    result = run(Agent(model="fake/x", providers=[model], session_store=sessions).run("hi", session="s"))
++    saved = run(sessions.load("s"))
++    assert result.stop == "truncated" and result.session_id == "s"
++    assert saved.messages[-1].text == "half" and saved.messages == result.messages
++
++
++def test_the_last_checkpoint_of_a_truncated_run_is_finished_and_says_truncated():
++    store = InMemoryRunStore(FakeClock())
++    model = FakeModel([cut_response("half")])
++    result = run(Agent(model="fake/x", providers=[model], run_store=store).run("hi"))
++    saved = run(store.load(result.run_id))
++    assert (result.stop, saved.status, saved.stop, saved.text) == ("truncated", "finished", "truncated", "half")
++
++
++def test_the_configuration_reaches_the_agent_built_from_it():
++    model = FakeModel([cut_response("one "), text_response("two")])
++    config = config_from_dict({"model": "fake/x", "on_max_tokens": "continue", "max_continuations": 1})
++    result = run(build_agent(config, providers=[model]).run("go"))
++    assert (result.stop, result.text) == ("completed", "one two")
++
++
++def test_the_configuration_reaches_the_agent_opened_from_it():
++    model = FakeModel([cut_response("half")])
++    config = config_from_dict({"model": "fake/x"})
++
++    async def go():
++        async with open_agent(config, providers=[model]) as agent:
++            return await agent.run("go")
++
++    assert run(go()).stop == "truncated"
++
++
++# --- the command line -----------------------------------------------------------------------------------------------
++class _CutResult:
++    """What the command line reads from a run whose answer was cut."""
++
++    stop = "truncated"
++    text = "half an answer"
++    usage = Usage()
++    events: list = []
++    steps = 1
++    error = None
++    pending = ()
++
++
++class _CutAgent:
++    async def run(self, task):
++        return _CutResult()
++
++    async def resume(self, run_id, decisions=None):
++        return _CutResult()
++
++
++def test_run_exits_4_and_says_the_answer_was_cut(tmp_path, capsys, monkeypatch):
++    monkeypatch.chdir(tmp_path)
++    monkeypatch.setattr(cli, "build_agent", lambda *a, **k: _CutAgent())
++    assert main(["run", "hi", "--model", "echo/x"]) == 4
++    out = capsys.readouterr()
++    assert "half an answer" in out.out and "cut at max_tokens" in out.err
++
++
++def test_resume_exits_4_and_says_the_answer_was_cut(tmp_path, capsys, monkeypatch):
++    monkeypatch.chdir(tmp_path)
++    config = tmp_path / "c.toml"
++    config.write_text('model = "echo/x"\n[durable]\ndir = "runs"\n', encoding="utf-8")
++    monkeypatch.setattr(cli, "build_agent", lambda *a, **k: _CutAgent())
++    assert main(["resume", "r1", "--config", str(config)]) == 4
++    assert "cut at max_tokens" in capsys.readouterr().err

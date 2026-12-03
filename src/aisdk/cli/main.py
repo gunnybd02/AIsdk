@@ -3,7 +3,7 @@
 ``aisdk run --session ID`` carries on a saved conversation; ``aisdk memory list|forget`` looks after the saved notes.
 
 Exit codes of ``run`` and ``resume``: 0 the run completed, 1 it failed (or the setup is wrong), 2 it stopped on the budget,
-3 it paused to wait for an approval. ``aisdk runs`` lists the saved durable runs.
+3 it paused to wait for an approval, 4 its answer was cut at ``max_tokens``. ``aisdk runs`` lists the saved durable runs.
 """
 import argparse
 import asyncio
@@ -32,6 +32,8 @@ model = "anthropic/claude-sonnet-5-5"      # provider/name; the key is read from
 # fallback = ["openai/some-model"]         # tried in order when the model above fails for good
 system = "You are a careful assistant."
 max_tokens = 4096
+# on_max_tokens = "continue"               # an answer cut at max_tokens: "stop" ends the run as truncated, "continue"
+# max_continuations = 2                    # asks the model to go on, this many times in a row
 stream = false
 # tools = ["my_tools:search_orders"]       # module:function; a plain function becomes a tool
 
@@ -186,6 +188,13 @@ def _memory(args: argparse.Namespace) -> int:
     return 0
 
 
+def _say_truncated(result: RunResult) -> None:
+    """Tell the person that the answer stopped at ``max_tokens``, so it may end in the middle."""
+    if result.stop != "truncated":
+        return
+    print("the answer was cut at max_tokens: raise max_tokens, or set on_max_tokens = \"continue\"", file=sys.stderr)
+
+
 def _run(args: argparse.Namespace) -> int:
     live = _PrintText() if args.stream and not args.json else None
     try:
@@ -202,6 +211,7 @@ def _run(args: argparse.Namespace) -> int:
     except AisdkError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
+    _say_truncated(result)
     if args.json:
         print(result.model_dump_json(indent=2))
     else:
@@ -213,7 +223,7 @@ def _run(args: argparse.Namespace) -> int:
         if result.error:
             print(f"error: {result.error}", file=sys.stderr)
         _say_paused(result)
-    return {"completed": 0, "budget": 2, "paused": 3}.get(result.stop, 1)
+    return {"completed": 0, "budget": 2, "paused": 3, "truncated": 4}.get(result.stop, 1)
 
 
 def _say_paused(result: RunResult) -> None:
@@ -248,6 +258,7 @@ def _resume(args: argparse.Namespace) -> int:
     except AisdkError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
+    _say_truncated(result)
     if args.json:
         print(result.model_dump_json(indent=2))
     else:
@@ -256,7 +267,7 @@ def _resume(args: argparse.Namespace) -> int:
         if result.error:
             print(f"error: {result.error}", file=sys.stderr)
         _say_paused(result)
-    return {"completed": 0, "budget": 2, "paused": 3}.get(result.stop, 1)
+    return {"completed": 0, "budget": 2, "paused": 3, "truncated": 4}.get(result.stop, 1)
 
 
 async def _with_agent(config: AgentConfig, approver: Optional[Approver], call: Callable[[Any], Awaitable[RunResult]]) -> RunResult:

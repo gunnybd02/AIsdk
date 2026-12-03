@@ -14,7 +14,8 @@ from aisdk.contract.model import StopReason
 from aisdk.contract.usage import Usage
 
 RunStop = Literal["completed", "budget", "cancelled", "error"]
-ResultStop = Literal["completed", "budget", "cancelled", "error", "paused"]  # RunStop, and a run waiting for a person
+# RunStop, a run waiting for a person, and a run whose last answer was cut at ``max_tokens``.
+ResultStop = Literal["completed", "budget", "cancelled", "error", "paused", "truncated"]
 BudgetKind = Literal["steps", "tokens", "seconds", "usd"]
 
 
@@ -66,6 +67,16 @@ class ModelResponded(EventBase):
     model: str
     stop_reason: StopReason
     usage: Usage
+
+
+class AnswerTruncated(EventBase):
+    """An answer stopped at ``max_tokens``, so it may end in the middle. ``step`` is the model call that was cut and
+    ``continuing`` says whether the agent asks the model to go on."""
+
+    type: Literal["answer_truncated"] = "answer_truncated"
+    step: int
+    output_tokens: int
+    continuing: bool
 
 
 class Retrying(EventBase):
@@ -206,7 +217,7 @@ class RunFinished(EventBase):
 
 Event = Annotated[
     Union[
-        RunStarted, ModelRequested, TextDelta, ToolCallDelta, ModelResponded, Retrying, ModelFallback,
+        RunStarted, ModelRequested, TextDelta, ToolCallDelta, ModelResponded, AnswerTruncated, Retrying, ModelFallback,
         ToolRequested, ToolReturned, BudgetExceeded, RunFinished, PolicyDecided, ApprovalRequested, ApprovalDecided,
         SessionLoaded, ContextCompacted, MemoryRecalled, RunResumed, RunPaused,
     ],
