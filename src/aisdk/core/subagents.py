@@ -160,13 +160,15 @@ def build_children(configs: Sequence[SubagentConfig], *, limits: MultiAgentConfi
                    max_tokens: int = 4096) -> DelegateTool:
     """The delegate tool, with a child agent for each definition.
 
-    ``tools`` are the parent's tools by name; a child gets those its definition names. ``middleware`` is put around every child's
+    ``tools`` are the parent's tools by name; a child gets those its definition names (``*``: all of them). ``middleware`` is put around every child's
     model calls (retry, pricing...), and each child adds its own cache middleware after it, as its ``cache`` says. With
     ``max_depth`` above 1, children get the delegate tool too."""
     from aisdk.core.agent import Agent  # here: the agent module imports the runner, which imports this one
 
     delegate = DelegateTool(limits=limits)
     for config in configs:
+        if "*" in config.tools:  # every tool of the parent, as a Claude Code subagent with no tools line gets
+            config = config.model_copy(update={"tools": tuple(sorted(tools))})
         missing = [t for t in config.tools if t not in tools]
         if missing:
             raise ConfigError(f"subagent {config.name!r}: no tool named {', '.join(missing)}; the agent's tools are "
