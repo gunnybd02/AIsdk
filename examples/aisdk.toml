@@ -3,6 +3,8 @@ model = "anthropic/claude-sonnet-5-5"      # provider/name; the key is read from
 # fallback = ["openai/some-model"]         # tried in order when the model above fails for good
 system = "You are a careful assistant."
 max_tokens = 4096
+# on_max_tokens = "continue"               # an answer cut at max_tokens: "stop" ends the run as truncated, "continue"
+# max_continuations = 2                    # asks the model to go on, this many times in a row
 stream = false
 # tools = ["my_tools:search_orders"]       # module:function; a plain function becomes a tool
 

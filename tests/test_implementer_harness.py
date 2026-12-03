@@ -91,9 +91,11 @@ def test_the_size_of_a_patch_counts_files_and_changed_lines_but_not_headers():
     assert im.patch_size(patch) == (2, 3, 1)
 
 
-def test_the_acceptance_tests_are_seventeen_and_the_untouched_copy_passes_only_the_two_that_need_no_change(pair):
+def test_the_acceptance_tests_are_seventeen_and_a_copy_of_the_repository_with_the_fix_passes_them_all(pair):
+    # Before the fix an untouched copy passed 2 of 17 (the two that check that nothing else changes): see the baseline in
+    # docs/experiments/deepseek-max-tokens.md. Attempt 4 of that experiment is now in the repository, so a copy passes all 17.
     graded, patch = im.grade(pair, suite=False)
-    assert graded.acceptance_total == 17 and graded.acceptance_passed == 2 and patch == ""
+    assert graded.acceptance_total == 17 and graded.acceptance_passed == 17 and patch == ""
     assert (graded.files_changed, graded.lines_added, graded.lines_removed) == (0, 0, 0)
     assert not (pair / "changed" / "tests" / "_acceptance_check.py").exists(), "the acceptance file is removed after grading"
 
@@ -109,7 +111,7 @@ def test_one_scripted_attempt_goes_through_every_part_and_leaves_the_real_reposi
     assert result.stop == "completed" and result.model_calls == 4 and result.tool_calls == 3 and result.tool_errors == 0
     assert result.tools_used == {"code__grep": 1, "run_tests": 1, "write_file": 1}
     assert (result.files_changed, result.lines_added, result.lines_removed) == (1, 2, 0)
-    assert "+def test_ok():" in patch and result.acceptance_passed == 2 and result.repo_unchanged
+    assert "+def test_ok():" in patch and result.acceptance_passed == 17 and result.repo_unchanged
     returned = model.requests[3].messages[-1].content[0].content
     assert "1 passed" in returned and "src/aisdk/core/loop.py" in model.requests[1].messages[-1].content[0].content
     task = model.requests[0].messages[0].text

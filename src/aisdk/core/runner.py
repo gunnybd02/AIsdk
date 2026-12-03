@@ -13,8 +13,8 @@ from aisdk.contract.config import Budget
 from aisdk.contract.durable import PendingApproval, RunCheckpoint
 from aisdk.contract.errors import ConfigError, ServerError, ToolError
 from aisdk.contract.events import (
-    BudgetExceeded, Event, ModelRequested, ModelResponded, RunFinished, RunPaused, RunResult, RunResumed, RunStarted,
-    TextDelta, ToolCallDelta, ToolRequested, ToolReturned,
+    AnswerTruncated, BudgetExceeded, Event, ModelRequested, ModelResponded, RunFinished, RunPaused, RunResult,
+    RunResumed, RunStarted, TextDelta, ToolCallDelta, ToolRequested, ToolReturned,
 )
 from aisdk.contract.messages import Message, TextPart, ToolCallPart, ToolResultPart
 from aisdk.contract.model import ModelRequest, ModelResponse, ToolSpec, split_model
@@ -80,10 +80,13 @@ class _Outcome:
 
 @dataclass
 class _Holder:
-    """Gives the caller of ``_execute`` the last state of the run, and what ``on_done`` returned."""
+    """Gives the caller of ``_execute`` the last state of the run, and what ``on_done`` returned. ``stop`` is the stop of
+    the result when it is not the one of ``RunFinished``: a run whose answer was cut at ``max_tokens`` ends as
+    ``truncated``, though the event still says ``completed``."""
 
     state: RunState = field(default_factory=RunState)
     extras: dict = field(default_factory=dict)
+    stop: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -175,7 +178,8 @@ class Runner:
     def __init__(self, *, router: ModelRouter, model: str, system: tuple[TextPart, ...], tools: Sequence[Tool],
                  budget: Budget, clock: Clock, tracers: Sequence[Tracer], stream: bool, max_tokens: int,
                  session_id: Optional[str], model_middleware: Sequence[Middleware],
-                 tool_middleware: Sequence[Middleware], tool_selector: Optional[ToolSelector] = None) -> None:
+                 tool_middleware: Sequence[Middleware], tool_selector: Optional[ToolSelector] = None,
+                 on_max_tokens: Literal["stop", "continue"] = "stop", max_continuations: int = 2) -> None:
         self._model = model
         self._system = system
         self._tools: Mapping[str, Tool] = {tool.spec.name: tool for tool in tools}
@@ -186,6 +190,8 @@ class Runner:
         self._tracers = tuple(tracers)
         self._stream = stream
         self._max_tokens = max_tokens
+        self._on_max_tokens = on_max_tokens
+        self._max_continuations = max_continuations
         self._session_id = session_id
         self._model_call: Callable[[Any], Awaitable[Any]] = compose(model_middleware, router.route)
         self._tool_call: Callable[[Any], Awaitable[Any]] = compose(tool_middleware, self._run_tool)
@@ -210,9 +216,9 @@ class Runner:
                              steps=holder.state.steps, messages=holder.state.messages, events=tuple(events),
                              pending=holder.extras.get("pending", ()))
         assert isinstance(finished, RunFinished)
-        return RunResult(run_id=finished.run_id, stop=finished.stop, text=finished.text, usage=finished.usage,
-                         steps=holder.state.steps, messages=holder.state.messages, events=tuple(events),
-                         error=finished.error, session_id=holder.extras.get("session_id"),
+        return RunResult(run_id=finished.run_id, stop=holder.stop or finished.stop, text=finished.text,
+                         usage=finished.usage, steps=holder.state.steps, messages=holder.state.messages,
+                         events=tuple(events), error=finished.error, session_id=holder.extras.get("session_id"),
                          session_version=holder.extras.get("session_version"))
 
     # --- the run ---------------------------------------------------------------------------------------------------
@@ -262,16 +268,19 @@ class Runner:
         if journal is not None and not isinstance(effects[0], Finish):
             journal.snapshot = state
             await journal.save()
+        cut: Optional[tuple[int, int]] = None  # the step and the output tokens of an answer cut at max_tokens
         while True:
             holder.state = state
             effect = effects[0]
             if isinstance(effect, Finish):
                 if setup.on_done is not None:  # saved whatever way the run ended: done, failed, cancelled or over budget
                     holder.extras = dict(await setup.on_done(state.messages))
+                if effect.truncated:  # the answer was cut: the result says so, the event keeps its own schema
+                    holder.stop = "truncated"
                 if journal is not None:
                     journal.clear()
                     journal.snapshot = state
-                    await journal.save("finished", stop=effect.stop, text=effect.text, error=effect.error)
+                    await journal.save("finished", stop=holder.stop or effect.stop, text=effect.text, error=effect.error)
                 if effect.hit is not None:
                     yield publish(BudgetExceeded(kind=effect.hit.kind, limit=effect.hit.limit, used=effect.hit.used))
                 yield publish(RunFinished(stop=effect.stop, text=effect.text, usage=state.usage, error=effect.error))
@@ -299,6 +308,8 @@ class Runner:
                     yield publish(ModelResponded(step=effect.step, model=response.model,
                                                  stop_reason=response.stop_reason, usage=response.usage))
                     inp = ModelReturned(response=response, now=self._clock.now())
+                    if response.stop_reason == "max_tokens":
+                        cut = (effect.step, response.usage.output_tokens)
             elif isinstance(effect, RunTools):
                 for call in effect.calls:
                     yield publish(ToolRequested(call_id=call.id, name=call.name, arguments=call.arguments))
@@ -326,7 +337,13 @@ class Runner:
                     inp = ToolsReturned(results=outcome.value, now=self._clock.now())
             else:  # pragma: no cover - the loop only returns the three effects above
                 raise TypeError(f"unknown effect {effect!r}")
-            state, effects = step(state, inp, budget=self._budget)
+            state, effects = step(state, inp, budget=self._budget, on_max_tokens=self._on_max_tokens,
+                                  max_continuations=self._max_continuations)
+            if cut is not None:
+                step_cut, output_tokens = cut
+                cut = None
+                yield publish(AnswerTruncated(step=step_cut, output_tokens=output_tokens,
+                                              continuing=isinstance(effects[0], CallModel)))
             if journal is not None:
                 journal.clear()
                 journal.snapshot = state
