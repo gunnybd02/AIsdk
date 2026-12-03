@@ -15,6 +15,7 @@ from aisdk.adapters.filerun import FileRunStore
 from aisdk.adapters.filesession import FileSessionStore
 from aisdk.adapters.mcp import McpServer
 from aisdk.contract.config import AgentConfig
+from aisdk.contract.gateway import GatewayConfig
 from aisdk.contract.errors import ConfigError
 from aisdk.contract.model import split_model
 from aisdk.core.agent import Agent, ResumeApprover, current_session
@@ -60,9 +61,35 @@ def config_from_dict(data: Mapping[str, Any], *, source: str = "configuration") 
         raise ConfigError(f"{source}: {_problems(e)}") from None
 
 
+_SECRET_KEYS = ("api_key", "apikey", "key", "token", "secret", "password", "authorization")
+
+
+def gateway_config_from_dict(data: Mapping[str, Any], *, source: str = "gateway configuration") -> GatewayConfig:
+    """Check a dictionary against the gateway's configuration. A key in the file is refused with a hint: name the variable
+    that holds it in ``key_env`` instead."""
+    secrets = sorted(k for k in data if str(k).lower().replace("-", "_") in _SECRET_KEYS)
+    if secrets:
+        raise ConfigError(f"{source}: {', '.join(secrets)}: an API key never goes in the configuration file; name the environment "
+                          "variable that holds it in key_env")
+    try:
+        return GatewayConfig.model_validate(dict(data))
+    except ValidationError as e:
+        raise ConfigError(f"{source}: {_problems(e)}") from None
+
+
+def load_gateway_config(path: Union[str, Path]) -> GatewayConfig:
+    """Read the gateway's configuration file (the same formats as the agent's)."""
+    file = Path(path)
+    return gateway_config_from_dict(_read_table(file), source=str(file))
+
+
 def load_config(path: Union[str, Path]) -> AgentConfig:
     """Read a configuration file: ``.toml`` or ``.json``, or ``.yaml``/``.yml`` when ``pyyaml`` is installed."""
     file = Path(path)
+    return config_from_dict(_read_table(file), source=str(file))
+
+
+def _read_table(file: Path) -> dict:
     try:
         text = file.read_text(encoding="utf-8")
     except OSError as e:
@@ -88,7 +115,7 @@ def load_config(path: Union[str, Path]) -> AgentConfig:
         raise ConfigError(f"{file}: not valid {suffix[1:].upper()} ({e})") from None
     if not isinstance(data, dict):
         raise ConfigError(f"{file}: the top level must be a table of keys")
-    return config_from_dict(data, source=str(file))
+    return data
 
 
 def _tool_from(reference: str) -> Tool:
