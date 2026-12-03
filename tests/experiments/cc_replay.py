@@ -16,6 +16,10 @@ name looks like a secret; the network proxy adds the OpenRouter key, so the toke
 
     python3 tests/experiments/cc_replay.py --check            # each workspace: tests red before, green at the commit
     python3 tests/experiments/cc_replay.py --run [--only C]   # the real runs; writes docs/experiments/cc-replay
+    python3 tests/experiments/cc_replay.py --arms none,key,pin  # the cache proxy experiment; writes docs/experiments/cc-proxy
+
+Arms of the proxy experiment: ``none`` calls OpenRouter directly as before; ``key`` goes through ``cache_proxy`` which adds a
+cache key per run; ``pin`` adds the key and pins one host. Every arm records the host of each call (``provider`` in the stream).
 """
 import argparse
 import io
@@ -33,6 +37,9 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Iterable, Mapping, Optional
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cache_proxy  # noqa: E402
+
 REPO = Path(__file__).resolve().parents[2]
 OUT = REPO / "docs" / "experiments" / "cc-replay"
 MODEL = "deepseek/deepseek-v4.1-flash-1017"
@@ -41,6 +48,11 @@ KEY_URL = "https://openrouter.ai/api/v1/key"
 PLACEHOLDER = "proxy-injected"  # the proxy replaces it with the real key; no key is ever in this process
 COMMITS = ("e9c3961", "5a72aeb", "5871a97", "8ef5a5c", "5d172f8", "7517b0d", "45424ec", "9ecc934")
 RERUN = "5a72aeb"  # run again right after, to compare a cold and a warm cache
+PROXY_OUT = REPO / "docs" / "experiments" / "cc-proxy"
+ARMS = ("none", "key", "pin")
+PIN_HOST = "deepinfra/fp8"
+PROXY_BUDGET_USD = 1.5
+ENDPOINTS_URL = f"https://openrouter.ai/api/v1/models/{MODEL}/endpoints"
 BUDGET_USD = 2.0
 MAX_TURNS = 80
 TIMEOUT_S = 25 * 60
@@ -199,9 +211,12 @@ def child_env(base: Mapping[str, str], **extra: str) -> dict[str, str]:
     return env
 
 
-def claude_env(ws: Path, config_dir: Path, base: Optional[Mapping[str, str]] = None) -> dict[str, str]:
+def claude_env(ws: Path, config_dir: Path, base: Optional[Mapping[str, str]] = None, base_url: str = BASE_URL) -> dict[str, str]:
     env = child_env(base if base is not None else os.environ)
-    env.update(CLAUDE_CONFIG_DIR=str(config_dir), ANTHROPIC_BASE_URL=BASE_URL, ANTHROPIC_AUTH_TOKEN=PLACEHOLDER, ANTHROPIC_API_KEY="",
+    if base_url.startswith("http://127.0.0.1"):  # the local proxy is reached directly, not through the network proxy
+        for name in ("NO_PROXY", "no_proxy"):
+            env[name] = ",".join(x for x in (env.get(name, ""), "127.0.0.1", "localhost") if x)
+    env.update(CLAUDE_CONFIG_DIR=str(config_dir), ANTHROPIC_BASE_URL=base_url, ANTHROPIC_AUTH_TOKEN=PLACEHOLDER, ANTHROPIC_API_KEY="",
                PYTHONPATH=str(ws / "src"), PYTHONDONTWRITEBYTECODE="1", DISABLE_AUTOUPDATER="1",
                # Claude Code's helper calls (titles, summaries) default to a Claude model: keep every call on DeepSeek
                ANTHROPIC_SMALL_FAST_MODEL=MODEL, ANTHROPIC_DEFAULT_HAIKU_MODEL=MODEL)
@@ -214,12 +229,14 @@ def claude_command(prompt: str, max_turns: int = MAX_TURNS) -> list[str]:
             "--disallowedTools", ",".join(DENIED_TOOLS), "--max-turns", str(max_turns)]
 
 
-def run_claude(ws: Path, prompt: str, timeout: int = TIMEOUT_S, max_turns: int = MAX_TURNS) -> tuple[list[str], float, str]:
+def run_claude(ws: Path, prompt: str, timeout: int = TIMEOUT_S, max_turns: int = MAX_TURNS,
+               base_url: str = BASE_URL) -> tuple[list[str], float, str]:
     """Run Claude Code in ``ws``; the stream-json lines, the wall time, and how it ended (exit code or timeout)."""
     config_dir = Path(tempfile.mkdtemp(prefix="ccr-config-"))
     started = time.monotonic()
     try:
-        done = subprocess.run(claude_command(prompt, max_turns), cwd=ws, env=claude_env(ws, config_dir), capture_output=True,
+        done = subprocess.run(claude_command(prompt, max_turns), cwd=ws, env=claude_env(ws, config_dir, base_url=base_url),
+                              capture_output=True,
                               text=True, timeout=timeout)
         lines, ended = done.stdout.splitlines(), f"exit {done.returncode}"
     except subprocess.TimeoutExpired as late:
@@ -243,6 +260,7 @@ class Turn:
     output: int
     tools: list[str] = field(default_factory=list)
     cost: Optional[float] = None  # what OpenRouter charged for this call, from the stream
+    host: Optional[str] = None  # the host that answered (``provider`` in ``message_start``)
 
     @property
     def prompt(self) -> int:
@@ -276,6 +294,24 @@ class Stream:
         """Calls after the first whose cache read fell below half of the previous call's prompt: the cache was lost (another
         host, or it expired), so that call paid nearly full price."""
         return [b.number for a, b in zip(self.turns, self.turns[1:]) if b.cache_read < 0.5 * a.prompt]
+
+    def host_changes(self) -> list[int]:
+        """Calls answered by another host than the call before them (calls with no known host are skipped)."""
+        changes, last = [], None
+        for t in self.turns:
+            if t.host is None:
+                continue
+            if last is not None and t.host != last:
+                changes.append(t.number)
+            last = t.host
+        return changes
+
+    def hosts(self) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for t in self.turns:
+            if t.host:
+                counts[t.host] = counts.get(t.host, 0) + 1
+        return counts
 
     def looks_before_first_edit(self) -> int:
         count = 0
@@ -321,8 +357,9 @@ def parse_stream(lines: Iterable[str]) -> Stream:
         elif kind == "stream_event":
             raw = event.get("event") or {}
             if raw.get("type") == "message_start":
-                current = (raw.get("message") or {}).get("id") or f"anon-{len(turns)}"
-                turn_of(current)
+                message = raw.get("message") or {}
+                current = message.get("id") or f"anon-{len(turns)}"
+                turn_of(current).host = message.get("provider") or turn_of(current).host
             elif raw.get("type") == "message_delta" and current is not None:
                 usage, turn = raw.get("usage") or {}, turn_of(current)
                 turn.input = int(usage.get("input_tokens") or 0)
@@ -458,6 +495,13 @@ class Result:
     grade: dict
     solved: bool
     final_text: str
+    arm: Optional[str] = None  # proxy experiment: none, key or pin
+    hosts: dict = field(default_factory=dict)  # host -> calls it answered
+    host_changes: list = field(default_factory=list)  # calls answered by another host than the call before
+    first_turn_cache_read: int = 0
+    proxy_calls: list = field(default_factory=list)  # what the proxy recorded (arms key and pin)
+    system_hash: Optional[str] = None  # of the first call's system prompt, seen by the proxy
+    system_change: Optional[dict] = None  # where the first system prompt differs from the previous run's of the same arm
 
 
 def source_lines(commit: str) -> int:
@@ -495,17 +539,37 @@ def check(commits: Iterable[str]) -> dict[str, dict]:
     return report
 
 
-def replay(commit: str, label: str) -> tuple[Result, str]:
+def system_change(before: str, now: str, context: int = 60) -> Optional[dict]:
+    """Where two system prompts first differ, with a little text around it from each (None when they are the same)."""
+    if before == now:
+        return None
+    offset = next((i for i, (a, b) in enumerate(zip(before, now)) if a != b), min(len(before), len(now)))
+    lo = max(0, offset - context)
+    return {"offset": offset, "chars": len(now), "share_same": round(offset / max(len(now), 1), 4),
+            "before": scrub(before[lo:offset + context]), "after": scrub(now[lo:offset + context])}
+
+
+def replay(commit: str, label: str, arm: Optional[str] = None, key_label: Optional[str] = None,
+           previous_system: Optional[str] = None) -> tuple[Result, str, str]:
+    """One run. Without ``arm`` it is the first experiment (cost from the key as well). With ``arm`` it runs through the proxy
+    for ``key`` and ``pin``, and returns the first system prompt the proxy saw, to compare with the next run of the arm."""
     total = oracle(commit)
     ws = workspace(commit)
+    proxy: Optional[cache_proxy.Proxy] = None
     try:
         before = run_tests(ws)
         tests = test_files(commit)
         prompt = PROMPT.format(tests=", ".join(tests), subject=subject(commit))
-        spent_before = settled_usage()
-        lines, seconds, ended = run_claude(ws, prompt)
-        spent_after = settled_usage()
+        base_url = BASE_URL
+        if arm in ("key", "pin"):
+            proxy = cache_proxy.Proxy(arm, key=f"ccr-{key_label or label}-{arm}", pin=PIN_HOST if arm == "pin" else None).start()
+            base_url = proxy.base_url
+        spent_before = settled_usage() if arm is None else 0.0
+        lines, seconds, ended = run_claude(ws, prompt, base_url=base_url)
+        spent_after = settled_usage() if arm is None else 0.0
         stream = parse_stream(lines)
+        records = proxy.records() if proxy else []
+        first_system = proxy.first_system if proxy else ""
         patch = diff_of(ws)
         graded = grade(ws, commit_tests=tests, expected_src=source_files(commit), expected_total=total, before=before)
         result = Result(
@@ -519,9 +583,15 @@ def replay(commit: str, label: str) -> tuple[Result, str]:
             per_turn=[{**asdict(t), "prompt": t.prompt} for t in stream.turns],
             baseline_commit_tests_passed=sum(v == "passed" for v in before.of(tests).values()), grade=asdict(graded),
             solved=graded.solved, final_text=str(stream.result.get("result", ""))[:2000],
+            arm=arm, hosts=stream.hosts(), host_changes=stream.host_changes(),
+            first_turn_cache_read=stream.turns[0].cache_read if stream.turns else 0, proxy_calls=records,
+            system_hash=records[0]["system_hash"] if records else None,
+            system_change=system_change(previous_system, first_system) if previous_system and first_system else None,
         )
-        return result, patch
+        return result, patch, first_system
     finally:
+        if proxy:
+            proxy.close()
         shutil.rmtree(ws, ignore_errors=True)
 
 
@@ -529,10 +599,11 @@ def scrub(text: str) -> str:
     return SECRET_VALUE.sub("[redacted]", text)
 
 
-def save(results: list[Result], out: Path = OUT) -> None:
+def save(results: list[Result], out: Path = OUT, extra: Optional[dict] = None) -> None:
     out.mkdir(parents=True, exist_ok=True)
     data = {"model": MODEL, "harness": "Claude Code (claude -p)", "budget_usd": BUDGET_USD, "max_turns": MAX_TURNS,
-            "timeout_s": TIMEOUT_S, "total_cost_usd": round(sum(r.cost_usd for r in results), 9), "runs": [asdict(r) for r in results]}
+            "timeout_s": TIMEOUT_S, "total_cost_usd": round(sum(r.cost_usd for r in results), 9), **(extra or {}),
+            "runs": [asdict(r) for r in results]}
     (out / "results.json").write_text(scrub(json.dumps(data, indent=1, ensure_ascii=False)) + "\n", encoding="utf-8")
 
 
@@ -541,10 +612,13 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--check", action="store_true", help="only check the workspaces")
     parser.add_argument("--run", action="store_true", help="run Claude Code on every commit")
     parser.add_argument("--only", nargs="*", help="commits to run (default: all, then the rerun)")
+    parser.add_argument("--arms", help="the cache proxy experiment: arms to run for each commit, such as none,key,pin")
     args = parser.parse_args(argv)
     if args.check:
         check(COMMITS)
         return 0
+    if args.arms:
+        return run_arms(args.arms.split(","), args.only)
     if not args.run:
         parser.print_help()
         return 2
@@ -555,7 +629,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         if spent >= BUDGET_USD:
             print(f"budget reached (${spent:.4f}); stopping before {label}", flush=True)
             break
-        result, patch = replay(commit, label)
+        result, patch, _ = replay(commit, label)
         results.append(result)
         OUT.mkdir(parents=True, exist_ok=True)
         (OUT / f"{label}.patch").write_text(scrub(patch), encoding="utf-8")
@@ -564,6 +638,52 @@ def main(argv: Optional[list[str]] = None) -> int:
               f"regressions={len(result.grade['regressions'])} turns={result.turns} {result.seconds}s ${result.cost_usd:.5f} "
               f"(calls ${result.calls_cost_usd}, Claude Code says ${result.claude_code_cost_usd}) hit={result.hit_rate} cold={result.cold_turns} ended={result.ended}",
               flush=True)
+    return 0
+
+
+def endpoint_prices() -> dict[str, dict]:
+    """The hosts of the model and their prices per token, as OpenRouter lists them now."""
+    done = subprocess.run(["curl", "-s", "-m", "30", ENDPOINTS_URL, "-H", f"Authorization: Bearer {PLACEHOLDER}"], capture_output=True,
+                          text=True, timeout=60)
+    prices = {}
+    for e in json.loads(done.stdout)["data"]["endpoints"]:
+        p = e.get("pricing") or {}
+        prices[e["tag"]] = {"name": e.get("provider_name"), "prompt": float(p.get("prompt") or 0),
+                            "cache_read": float(p.get("input_cache_read") or 0), "completion": float(p.get("completion") or 0)}
+    return prices
+
+
+def arm_plan(arms: Iterable[str], only: Optional[Iterable[str]] = None) -> list[tuple[str, str, str]]:
+    """(commit, label, arm), the arms taking turns on each commit so that the time of day weighs on them alike."""
+    arms = list(arms)
+    if not arms or any(a not in ARMS for a in arms):
+        raise ValueError(f"arms are some of {ARMS}")
+    runs = [(c, c) for c in (only or COMMITS)] + ([] if only else [(RERUN, f"{RERUN}-run2")])
+    return [(commit, label, arm) for commit, label in runs for arm in arms]
+
+
+def run_arms(arms: list[str], only: Optional[list[str]] = None) -> int:
+    plan = arm_plan(arms, only)
+    extra = {"experiment": "cache proxy", "arms": arms, "pin_host": PIN_HOST, "budget_usd": PROXY_BUDGET_USD,
+             "prices": endpoint_prices(), "key_usage_before": settled_usage()}
+    results: list[Result] = []
+    last_system: dict[str, str] = {}
+    for commit, label, arm in plan:
+        spent = sum(r.calls_cost_usd or 0 for r in results)
+        if spent >= PROXY_BUDGET_USD:
+            print(f"budget reached (${spent:.4f}); stopping before {label} {arm}", flush=True)
+            break
+        result, _, first_system = replay(commit, f"{label}:{arm}", arm=arm, key_label=label, previous_system=last_system.get(arm))
+        if first_system:
+            last_system[arm] = first_system
+        results.append(result)
+        save(results, PROXY_OUT, extra)
+        print(f"{label} {arm}: solved={result.solved} {result.grade['commit_tests_passed']}/{result.grade['commit_tests_total']} "
+              f"turns={result.turns} {result.seconds}s calls ${result.calls_cost_usd} hit={result.hit_rate} cold={result.cold_turns} "
+              f"hosts={result.hosts} changes={result.host_changes} first_read={result.first_turn_cache_read} ended={result.ended}",
+              flush=True)
+    extra["key_usage_after"] = settled_usage()
+    save(results, PROXY_OUT, extra)
     return 0
 
 
