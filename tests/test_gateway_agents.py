@@ -32,6 +32,21 @@ def test_the_agent_is_the_hash_and_first_line_of_the_system_prompt_in_both_wires
     long = gw.agent_of({"system": "x" * 100}, "anthropic")[1]
     assert len(long) == gw.AGENT_LABEL_CHARS and long.endswith("…")
     assert gw.agent_of({"system": MAIN + " "}, "anthropic")[0] != gw.agent_of({"system": MAIN + "!"}, "anthropic")[0]
+    billed = {"system": [{"type": "text", "text": "x-anthropic-billing-header: cc_version=2.1; cc_entrypoint=sdk-cli"},
+                         {"type": "text", "text": REVIEWER}]}
+    assert gw.agent_of(billed, "anthropic")[1] == REVIEWER, "a header line first does not name the agent"
+    assert gw.agent_of({"system": "x-only-header: 1"}, "anthropic")[1] == "x-only-header: 1"
+
+
+def test_agents_that_share_the_start_of_their_prompt_are_named_by_their_own_first_line():
+    preamble = "x-anthropic-billing-header: cc_version=2.1\nYou are an agent built on an SDK.\nUse the tools well.\n"
+    namer = gw.AgentNamer()
+    main = {"system": preamble + "Help the user with software tasks.\ncwd: /work"}
+    sub = {"system": preamble + REVIEWER + "\nBe brief.\ncwd: /work"}
+    assert namer.name(main, "anthropic")[1] == "You are an agent built on an SDK."
+    assert namer.name(sub, "anthropic")[1] == REVIEWER, "the subagent is named by the first line only it has"
+    assert namer.name(main, "anthropic") == gw.agent_of(main, "anthropic")[:1] + ("You are an agent built on an SDK.",)
+    assert namer.name({"system": "   "}, "anthropic") == (None, None)
 
 
 def call(system_hash, agent, **kw):

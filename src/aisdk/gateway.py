@@ -62,6 +62,7 @@ class Gateway:
         self._key = next((environ[name] for name in config.key_env if environ.get(name)), None)
         self.ledger = Ledger(Path(ledger or config.ledger))
         self.hosts = core.HostTracker()
+        self.agents = core.AgentNamer()
         self._log = log
         local = urllib.parse.urlparse(config.upstream).hostname in ("127.0.0.1", "localhost", "::1")
         self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({} if local else None))
@@ -160,7 +161,7 @@ class Gateway:
         model = model if isinstance(model, str) else None
         route = core.route_for(model, self.config.routes)
         session = core.session_of(body, dict(handler.headers.items())) if body else None
-        system_hash, agent = core.agent_of(body, wire) if body else (None, None)
+        system_hash, agent = self.agents.name(body, wire) if body else (None, None)
         bare_path = urllib.parse.urlparse(path).path
 
         if body is not None and core.over_budget(self.ledger.spent, self.config.max_usd):

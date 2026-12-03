@@ -8,6 +8,7 @@ unchanged and are only read for their usage.
 """
 import hashlib
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Literal, Mapping, Optional
 
@@ -77,6 +78,7 @@ def system_text(body: Mapping[str, Any], wire: Wire) -> str:
 
 
 AGENT_LABEL_CHARS = 60
+_HEADER_LINE = re.compile(r"^x-[A-Za-z0-9-]+:")
 
 
 def agent_of(body: Mapping[str, Any], wire: Wire) -> tuple[Optional[str], Optional[str]]:
@@ -85,9 +87,36 @@ def agent_of(body: Mapping[str, Any], wire: Wire) -> tuple[Optional[str], Option
     text = system_text(body, wire).strip()
     if not text:
         return None, None
-    first = next((line.strip() for line in text.splitlines() if line.strip()), "")
-    label = first if len(first) <= AGENT_LABEL_CHARS else first[:AGENT_LABEL_CHARS - 1] + "…"
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12], label
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    # a harness may put a header line first (Claude Code: "x-anthropic-billing-header: ..."): name the agent by its first words
+    first = next((line for line in lines if not _HEADER_LINE.match(line)), lines[0] if lines else "")
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12], _clip(first)
+
+
+def _clip(line: str) -> str:
+    return line if len(line) <= AGENT_LABEL_CHARS else line[:AGENT_LABEL_CHARS - 1] + "…"
+
+
+class AgentNamer:
+    """Names the agents of a harness as their calls come in. Agents of one harness often share the start of their system prompt
+    (Claude Code's main agent and its subagents all begin the same way), so an agent seen for the first time is named by the
+    first line of its prompt that no agent before it had: for a subagent, the first words of its own instructions."""
+
+    def __init__(self) -> None:
+        self._seen: set[str] = set()
+        self._labels: dict[str, str] = {}
+
+    def name(self, body: Mapping[str, Any], wire: Wire) -> tuple[Optional[str], Optional[str]]:
+        digest, first = agent_of(body, wire)
+        if digest is None:
+            return None, None
+        if digest not in self._labels:
+            lines = [line.strip() for line in system_text(body, wire).splitlines()
+                     if line.strip() and not _HEADER_LINE.match(line.strip())]
+            own = next((line for line in lines if line not in self._seen), None)
+            self._labels[digest] = _clip(own) if own else first or ""
+            self._seen.update(lines)
+        return digest, self._labels[digest]
 
 
 # ---------------------------------------------------------------- cache marks
