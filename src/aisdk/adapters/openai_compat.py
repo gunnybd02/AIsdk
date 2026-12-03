@@ -15,7 +15,12 @@ Options (``AgentConfig.provider_options["openrouter"]``, or the ``options`` argu
 ``allow_fallbacks``, ``sort``, ``require_parameters``, ``data_collection`` (the OpenRouter ``provider`` object, by key);
 ``provider`` (a whole ``provider`` object, merged under those keys); ``reasoning`` (``True``, or an object such as
 ``{"effort": "low"}``); ``usage`` (ask OpenRouter for ``cost`` in the usage, default true for OpenRouter); ``body`` (more
-fields for the request body). A misspelt option is a ``ConfigError``, not a silent no-op.
+fields for the request body); ``prompt_cache_key`` (send the request's cache key, default true for OpenAI and OpenRouter
+only). A misspelt option is a ``ConfigError``, not a silent no-op.
+
+Cache marks: when the cache policy marked a part (Claude, Gemini and Qwen need marks, see ``core/cache/rules.json``), that
+message's content is sent as a list of text parts and the marked ones carry ``cache_control: {"type": "ephemeral"}`` (with
+``"ttl": "1h"`` when asked). Marks on tool definitions are not sent: the documented places are message parts.
 """
 import json
 import os
@@ -36,7 +41,8 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1"
 OPENAI_URL = "https://api.openai.com/v1"
 
 _ROUTING_KEYS = ("only", "order", "ignore", "allow_fallbacks", "sort", "require_parameters", "data_collection")
-_KNOWN_OPTIONS = {*_ROUTING_KEYS, "provider", "reasoning", "usage", "body"}
+_KNOWN_OPTIONS = {*_ROUTING_KEYS, "provider", "reasoning", "usage", "body", "prompt_cache_key"}
+_SENDS_CACHE_KEY = {"openai", "openrouter"}  # other servers that copy the API may refuse a field they do not know
 _STOP: Mapping[str, StopReason] = {"stop": "end_turn", "tool_calls": "tool_use", "function_call": "tool_use",
                                    "length": "max_tokens"}
 
@@ -153,6 +159,7 @@ class OpenAICompatProvider:
         self._timeout = timeout_s
         self._transport: Transport = transport or UrllibTransport()
         self._options = self._checked(options or {})
+        self._send_cache_key = bool(self._options.get("prompt_cache_key", provider_id in _SENDS_CACHE_KEY))
 
     def _checked(self, options: Mapping[str, Any]) -> dict[str, Any]:
         unknown = sorted(set(options) - _KNOWN_OPTIONS)
@@ -169,19 +176,28 @@ class OpenAICompatProvider:
     def _text(parts: Sequence[Part]) -> str:
         return "".join(p.text for p in parts if isinstance(p, TextPart))
 
+    @staticmethod
+    def _content(parts: Sequence[Part], mark: Mapping[str, str]) -> Any:
+        """The text of some parts as the API wants it: one string, or, when a part is marked for the cache, a list of text parts
+        where the marked ones carry ``cache_control`` (the shape OpenRouter documents for Claude, Gemini and Qwen)."""
+        texts = [p for p in parts if isinstance(p, TextPart) and p.text]
+        if not any(p.cache_breakpoint for p in texts):
+            return "".join(p.text for p in texts)
+        return [{"type": "text", "text": p.text, **({"cache_control": dict(mark)} if p.cache_breakpoint else {})} for p in texts]
+
     def _messages(self, request: ModelRequest) -> list[dict[str, Any]]:
+        mark = {"type": "ephemeral", **({"ttl": "1h"} if request.cache_ttl == "1h" else {})}
         out: list[dict[str, Any]] = []
-        system = self._text(request.system)
-        if system:
-            out.append({"role": "system", "content": system})
+        if self._text(request.system):
+            out.append({"role": "system", "content": self._content(request.system, mark)})
         for message in request.messages:
-            out.extend(self._message(message))
+            out.extend(self._message(message, mark))
         return out
 
-    def _message(self, message: Message) -> list[dict[str, Any]]:
+    def _message(self, message: Message, mark: Mapping[str, str] = {"type": "ephemeral"}) -> list[dict[str, Any]]:  # noqa: B006
         text = self._text(message.content)
         if message.role == "assistant":
-            entry: dict[str, Any] = {"role": "assistant", "content": text or None}
+            entry: dict[str, Any] = {"role": "assistant", "content": self._content(message.content, mark) if text else None}
             calls = [p for p in message.content if isinstance(p, ToolCallPart)]
             if calls:
                 entry["tool_calls"] = [{"id": c.id, "type": "function",
@@ -190,10 +206,12 @@ class OpenAICompatProvider:
             if message.extra.get("reasoning_details"):
                 entry["reasoning_details"] = message.extra["reasoning_details"]  # back as it came, not one character changed
             return [entry] if (text or calls or "reasoning_details" in entry) else []
-        entries = [{"role": "tool", "tool_call_id": p.call_id, "content": p.content}
+        entries = [{"role": "tool", "tool_call_id": p.call_id,
+                    "content": [{"type": "text", "text": p.content, "cache_control": dict(mark)}] if p.cache_breakpoint and p.content
+                    else p.content}
                    for p in message.content if isinstance(p, ToolResultPart)]
         if text:
-            entries.append({"role": "user", "content": text})
+            entries.append({"role": "user", "content": self._content(message.content, mark)})
         return entries
 
     def _body(self, request: ModelRequest, *, stream: bool) -> dict[str, Any]:
@@ -212,6 +230,8 @@ class OpenAICompatProvider:
         reasoning = self._options.get("reasoning")
         if reasoning:
             body["reasoning"] = {"enabled": True} if reasoning is True else dict(reasoning)
+        if request.cache_key and self._send_cache_key:  # keeps later calls on the host that holds the cache (OpenRouter: sticky routing)
+            body["prompt_cache_key"] = request.cache_key
         if self.provider_id == "openrouter" and self._options.get("usage", True):
             body["usage"] = {"include": True}
         if stream:
