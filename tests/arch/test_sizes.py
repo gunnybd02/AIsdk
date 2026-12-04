@@ -2,6 +2,7 @@
 explaining the code is never what makes a file too big.
 
 The files that were over the line when the rule came in are listed with the size they had; they may shrink, not grow.
+``cli/main`` (429) came off the list when the gateway commands moved to ``cli/gateway``.
 """
 import ast
 import io
@@ -12,7 +13,6 @@ from archlib import sources
 MAX_CODE_LINES = 400
 
 CEILINGS = {
-    "aisdk.cli.main": 429,
     "aisdk.core.runner": 408,
 }
 

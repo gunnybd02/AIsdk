@@ -333,15 +333,27 @@ class HostTracker:
         return before
 
 
+def session_key(session: Optional[str]) -> Optional[str]:
+    """What the ledger keeps of a conversation's id: enough to group the calls of one run, never the id itself."""
+    return hashlib.sha256(session.encode("utf-8")).hexdigest()[:12] if session else None
+
+
 class _CacheShare:
-    """The share of a row's input tokens that were read from the cache, or None with no input."""
+    """What a row's prompt tokens (``input_tokens``, the whole prefill) were made of: read from the cache, written to it, or
+    fresh (neither: paid at the full input price)."""
 
     input_tokens: int
     cache_read_tokens: int
+    cache_write_tokens: int
 
     @property
     def hit_rate(self) -> Optional[float]:
         return self.cache_read_tokens / self.input_tokens if self.input_tokens else None
+
+    @property
+    def fresh_tokens(self) -> int:
+        """Prompt tokens neither read from nor written to the cache."""
+        return max(0, self.input_tokens - self.cache_read_tokens - self.cache_write_tokens)
 
 
 @dataclass
@@ -354,6 +366,7 @@ class Row(_CacheShare):
     output_tokens: int = 0
     cost_usd: float = 0.0
     unpriced: int = 0
+    cache_write_tokens: int = 0
     host_changes: int = 0
     refused: int = 0
     errors: int = 0
@@ -368,6 +381,7 @@ def summarize(calls: Iterable[GatewayCall]) -> list[Row]:
         row.calls += 1
         row.input_tokens += call.input_tokens
         row.cache_read_tokens += call.cache_read_tokens
+        row.cache_write_tokens += call.cache_write_tokens
         row.output_tokens += call.output_tokens
         if call.cost_usd is None:
             row.unpriced += not call.refused and call.status < 400
@@ -409,6 +423,45 @@ def summarize_agents(calls: Iterable[GatewayCall]) -> list[AgentRow]:
         if call.model:
             row.models.add(call.model)
     return sorted(rows.values(), key=lambda r: (-r.cost_usd, r.agent))
+
+
+@dataclass
+class SessionRow(_CacheShare):
+    """The calls of one conversation: a run of a harness, its subagents included when they share the session."""
+
+    session: str
+    started: float
+    calls: int = 0
+    input_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0.0
+    models: set = field(default_factory=set)
+
+    @property
+    def prefill_per_call(self) -> Optional[float]:
+        """The average prompt of a call of the run: how big the context it sent again each time was."""
+        return self.input_tokens / self.calls if self.calls else None
+
+
+def summarize_sessions(calls: Iterable[GatewayCall]) -> list[SessionRow]:
+    """One row per session, in the order the sessions started; calls with no session share the row ``-``. The prefill of a run
+    (every call's whole prompt, added up) is what it paid to send its context again and again, however well it was cached."""
+    rows: dict[str, SessionRow] = {}
+    for call in calls:
+        key = call.session or "-"
+        row = rows.setdefault(key, SessionRow(session=key, started=call.ts))
+        row.started = min(row.started, call.ts)
+        row.calls += 1
+        row.input_tokens += call.input_tokens
+        row.cache_read_tokens += call.cache_read_tokens
+        row.cache_write_tokens += call.cache_write_tokens
+        row.output_tokens += call.output_tokens
+        row.cost_usd += call.cost_usd or 0.0
+        if call.model:
+            row.models.add(call.model)
+    return sorted(rows.values(), key=lambda r: (r.started, r.session))
 
 
 def read_ledger(lines: Iterable[str]) -> list[GatewayCall]:

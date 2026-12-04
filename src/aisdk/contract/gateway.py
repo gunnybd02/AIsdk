@@ -113,6 +113,7 @@ class GatewayCall(Frozen):
     sent_keys: tuple[str, ...] = ()  # the top-level fields of a refused request, to see which one it did not take
     system_hash: Optional[str] = None  # of the request's system prompt: a harness's subagents each have their own
     agent: Optional[str] = None  # a short name for that system prompt (its first words), to group the ledger by agent
+    session: Optional[str] = None  # a hash of the conversation the call belongs to (never the id itself), to group by run
 
     @property
     def host_changed(self) -> bool:

@@ -315,7 +315,7 @@
    "required": []
   },
   "GatewayCall": {
-   "hash": "c142dce9176dd1ea",
+   "hash": "5c406db3fcde0ced",
    "properties": [
     "agent",
     "cache_read_tokens",
@@ -333,6 +333,7 @@
     "route",
     "seconds",
     "sent_keys",
+    "session",
     "status",
     "stream",
     "system_hash",
