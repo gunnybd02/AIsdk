@@ -215,6 +215,39 @@ Cột `prefill` là toàn bộ prompt của mọi lượt cộng lại; `fresh` 
 `ANTHROPIC_AUTH_TOKEN` chỉ cần có mặt: gateway thay nó bằng khoá thật đọc từ `key_env`. opencode và các công cụ kiểu OpenAI dùng base URL
 `http://127.0.0.1:8787/v1`.
 
+Codex (OpenAI Responses) qua gateway, trong `~/.codex/config.toml`
+([ADR 0012](docs/adr/0012-lop-giua-harness-provider.md); gateway ghim host theo route và ghi sổ như với Claude Code):
+
+```toml
+model = "openai/gpt-6-luna"
+model_provider = "aisdk"
+model_reasoning_effort = "low"
+
+[model_providers.aisdk]
+name = "AIsdk gateway"
+base_url = "http://127.0.0.1:8787/v1"
+env_key = "AISDK_GATEWAY_KEY"         # chỉ cần có mặt; khoá thật do gateway thêm từ key_env
+wire_api = "responses"
+```
+
+DeepSeek Harness (`dsh`, kiểu OpenAI Chat) qua gateway, trong `~/.dsh/profiles/<profile>/cordis.patch.yml`:
+
+```yaml
+- id: llm-pi-ai
+  config:
+    providers:
+      aisdk:
+        apiKeyEnv: AISDK_GATEWAY_KEY
+        api: openai-completions
+        baseURL: http://127.0.0.1:8787/v1
+        models:
+          - id: deepseek/deepseek-v4.1-flash-1017
+- id: agent-default-model
+  config:
+    provider: aisdk
+    model: deepseek/deepseek-v4.1-flash-1017
+```
+
 MCP thật và skills thật cho một agent chỉ đọc mã (cấu hình dùng được ngay, chạy từ gốc repo):
 
 ```toml

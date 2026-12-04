@@ -3,6 +3,8 @@ in place of the network. These tests read the README's code blocks only, never i
 import asyncio
 import re
 import tomllib
+
+import pytest
 from pathlib import Path
 
 from aisdk.adapters.mcp import McpServer
@@ -113,3 +115,22 @@ def test_the_subagent_configuration_loads_and_builds_with_the_example_files():
 def test_the_gateway_block_loads():
     config = gateway_config_from_dict(tomllib.loads(block("toml", "[[routes]]")))
     assert config.routes[0].hosts == ("deepinfra/fp8", "sail-research/fp4/us") and config.max_usd == 5.0
+
+
+def test_the_codex_block_points_codex_at_the_gateway_s_responses_endpoint():
+    codex = tomllib.loads(block("toml", "[model_providers.aisdk]"))
+    provider = codex["model_providers"][codex["model_provider"]]
+    assert provider["base_url"] == "http://127.0.0.1:8787/v1" and provider["wire_api"] == "responses"
+    assert provider["env_key"] == "AISDK_GATEWAY_KEY" and codex["model"] == "openai/gpt-6-luna"
+    gateway = gateway_config_from_dict(tomllib.loads(block("toml", "[[routes]]")))
+    assert gateway.listen == "127.0.0.1:8787", "the Codex block points at the gateway the README sets up"
+
+
+def test_the_deepseek_harness_block_points_its_route_at_the_gateway_s_chat_endpoint():
+    yaml = pytest.importorskip("yaml")
+    patch = yaml.safe_load(block("yaml", "llm-pi-ai"))
+    route = next(p for p in patch if p["id"] == "llm-pi-ai")["config"]["providers"]["aisdk"]
+    assert route["baseURL"] == "http://127.0.0.1:8787/v1" and route["api"] == "openai-completions"
+    assert route["apiKeyEnv"] == "AISDK_GATEWAY_KEY"
+    default = next(p for p in patch if p["id"] == "agent-default-model")["config"]
+    assert default == {"provider": "aisdk", "model": route["models"][0]["id"]}

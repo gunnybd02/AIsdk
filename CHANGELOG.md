@@ -15,6 +15,14 @@ có hộp cát và A2A.
 `AISDK_LIVE=1`). Chưa thử với API Anthropic thật; các test còn lại dùng phản hồi dựng sẵn và một máy chủ MCP giả chạy thật qua
 stdio.
 
+## Lớp giữa harness và nhà cung cấp
+
+Gateway xử lý đủ kiểu OpenAI Responses (Codex): ghim host theo route, khoá cache, usage và chi phí từ `response.completed`, tên
+agent từ `instructions`, phiên từ header của Codex; khi OpenRouter không nêu host thì ghi `service_tier`. Codex và DeepSeek Harness
+chạy qua gateway bằng cấu hình trong README, không sửa harness. Bộ đo harness trung lập đọc mọi số từ sổ của gateway. Thí nghiệm 44
+lần: Luna qua Codex rẻ hơn 58% và nhanh hơn 39% so với qua Claude Code; DeepSeek qua dsh và qua Claude Code gần như ngang (xem
+ADR 0012 và [báo cáo](docs/experiments/harness-qua-aisdk.md)).
+
 ## Báo cáo gateway theo lần chạy
 
 Mỗi dòng sổ của gateway giữ mã băm của phiên (12 ký tự, không bao giờ là mã gốc). `aisdk gateway report --by session` in mỗi lần
