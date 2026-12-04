@@ -15,6 +15,13 @@ có hộp cát và A2A.
 `AISDK_LIVE=1`). Chưa thử với API Anthropic thật; các test còn lại dùng phản hồi dựng sẵn và một máy chủ MCP giả chạy thật qua
 stdio.
 
+## Khoá cache theo nhóm, làm nóng, Codex thử lại nhiều hơn
+
+Gateway có thêm tuỳ chọn cache, mặc định tắt: `key_scope = "group"` (các phiên cùng model chung một khoá cache, `group_size`
+phiên một nhóm, thay cả khoá riêng của harness) và `warmup` (lời đầu của phiên sau chờ lời đầu của phiên dẫn nhóm). Đo với 8
+phiên Codex cùng lúc, chúng không giúp lời gọi đầu dùng chung cache, nên vẫn để tắt. Codex trong README và bộ chạy thử lại 20 lần
+(`stream_max_retries`): 47/48 lần đạt, không lần nào hỏng vì flex từ chối (xem [báo cáo](docs/experiments/cache-khi-toa-ra.md)).
+
 ## Lời trả lời rỗng, sự kiện cuối có tên, MCP sau khi server chết
 
 Gateway đếm riêng lời trả lời rỗng (`empty_answer`: thành công, kết thúc đúng cách, 0 token, không giá), như lời từ chối của tier
