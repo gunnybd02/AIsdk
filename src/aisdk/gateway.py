@@ -21,7 +21,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Callable, Mapping, Optional
+from typing import IO, Callable, Mapping, Optional
 
 from aisdk.contract.gateway import GatewayCall, GatewayConfig
 from aisdk.core import gateway as core
@@ -198,7 +198,8 @@ class Gateway:
                 cache_read_tokens=seen.cache_read_tokens, cache_write_tokens=seen.cache_write_tokens,
                 output_tokens=seen.output_tokens, cost_usd=seen.cost_usd, ttfb_s=round(state["ttfb"], 3),
                 seconds=round(time.monotonic() - started, 3), marks_added=marks, system_hash=system_hash, agent=agent,
-                session=core.session_key(session),
+                session=core.session_key(session), stream_end=state.get("stream_end"),
+                last_event=reader.last_event if state.get("stream_end") else None,
                 error=_error_text(state.get("error_body")) if failed else None,
                 sent_keys=tuple(sorted(sent)) if failed else (),
             )
@@ -222,21 +223,14 @@ class Gateway:
             if streamed:
                 handler.send_header("Connection", "close")
                 handler.end_headers()
-                pending = b""
-                while True:
-                    line = answer.readline()
-                    if not line:
-                        break
-                    if not state["ttfb"]:
-                        state["ttfb"] = time.monotonic() - started
-                    reader.line(line)
-                    if pending:  # one line held back, so the ledger has the call before the stream's last line goes out
-                        handler.wfile.write(pending)
+                state["stream_end"], last = self._relay(answer, handler, reader, state, started)
+                record()  # before the last line goes out: a harness that reads the ledger once its stream ends finds the call
+                if last:
+                    try:
+                        handler.wfile.write(last)
                         handler.wfile.flush()
-                    pending = line
-                record()
-                handler.wfile.write(pending)
-                handler.wfile.flush()
+                    except OSError:
+                        pass
             else:
                 content = answer.read()
                 state["ttfb"] = time.monotonic() - started
@@ -256,6 +250,32 @@ class Gateway:
             except OSError:
                 pass
         record()
+
+    @staticmethod
+    def _relay(answer: IO[bytes], handler: BaseHTTPRequestHandler, reader: core.AnswerReader, state: dict, started: float) -> tuple[str, bytes]:
+        """Pass a streamed answer to the harness line by line, holding the last line back (the caller sends it once the call
+        is in the ledger). Returns how the stream ended and that last line: ``complete`` (the closing event came),
+        ``upstream_closed`` (the upstream stopped before it), ``harness_closed`` (the harness hung up; the upstream is closed
+        too, so it stops generating), or ``upstream_error`` (reading from the upstream failed)."""
+        pending = b""
+        while True:
+            try:
+                line = answer.readline()
+            except OSError:
+                return "upstream_error", pending
+            if not line:
+                return ("complete" if reader.finished else "upstream_closed"), pending
+            if not state["ttfb"]:
+                state["ttfb"] = time.monotonic() - started
+            reader.line(line)
+            if pending:
+                try:
+                    handler.wfile.write(pending)
+                    handler.wfile.flush()
+                except OSError:
+                    answer.close()
+                    return "harness_closed", b""
+            pending = line
 
     def _say(self, line: str) -> None:
         if self._log:

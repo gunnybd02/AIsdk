@@ -4,7 +4,8 @@ harness). A wrong gateway configuration exits with 2.
 
 Token columns: ``prefill`` is every call's whole prompt added up, what the calls sent again and again; ``cached`` is the part
 read from the cache; ``fresh`` is the part neither read from nor written to it, paid at the full input price. A high cache hit
-rate does not make a run cheap if its prefill is large: look at both.
+rate does not make a run cheap if its prefill is large: look at both. ``unfinished`` counts the streamed answers that did not
+reach their closing event (the upstream or the harness hung up first): the upstream may not have said what they cost.
 """
 import argparse
 import json
@@ -68,6 +69,12 @@ def _hit(rate: Optional[float]) -> str:
     return "-" if rate is None else f"{rate:.0%}"
 
 
+def _unfinished(rows: list) -> str:
+    """The total line's note on streamed answers that did not reach their closing event (their cost may be missing)."""
+    count = sum(r.unfinished for r in rows)
+    return f", {count} streams cut short (their cost may be missing)" if count else ""
+
+
 def _as_json(rows: list, **extra: bool) -> str:
     out = []
     for r in rows:
@@ -99,15 +106,15 @@ def _report(args: argparse.Namespace) -> int:
         print(_as_json(rows))
         return 0
     print(f"{'model':<40} {'host':<18} {'calls':>5} {'prefill':>9} {'cached':>9} {'hit':>5} {'fresh':>8} {'out':>7} {'cost $':>10} "
-          f"{'moves':>5} {'refused':>7} {'errors':>6}")
+          f"{'moves':>5} {'refused':>7} {'errors':>6} {'unfinished':>10}")
     for r in rows:
         print(f"{r.model[:40]:<40} {r.host[:18]:<18} {r.calls:>5} {r.input_tokens:>9} {r.cache_read_tokens:>9} {_hit(r.hit_rate):>5} "
-              f"{r.fresh_tokens:>8} {r.output_tokens:>7} {r.cost_usd:>10.6f} {r.host_changes:>5} {r.refused:>7} {r.errors:>6}")
+              f"{r.fresh_tokens:>8} {r.output_tokens:>7} {r.cost_usd:>10.6f} {r.host_changes:>5} {r.refused:>7} {r.errors:>6} {r.unfinished:>10}")
     total_in = sum(r.input_tokens for r in rows)
     hit = f"{sum(r.cache_read_tokens for r in rows) / total_in:.0%}" if total_in else "-"
     print(f"total: {len(calls)} calls, ${sum(r.cost_usd for r in rows):.6f}, cache hit {hit}, "
           f"{sum(r.host_changes for r in rows)} host changes, {sum(r.refused for r in rows)} refused, "
-          f"{sum(r.unpriced for r in rows)} without a cost")
+          f"{sum(r.unpriced for r in rows)} without a cost" + _unfinished(rows))
     return 0
 
 
@@ -135,14 +142,14 @@ def _report_sessions(calls: list, as_json: bool) -> int:
         print(_as_json(rows, prefill_per_call=True))
         return 0
     print(f"{'session':<12} {'started (UTC)':<19} {'calls':>5} {'prefill':>10} {'per call':>8} {'cached':>10} {'hit':>5} {'fresh':>8} "
-          f"{'out':>7} {'cost $':>10}")
+          f"{'out':>7} {'cost $':>10} {'unfinished':>10}")
     for r in rows:
         started = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(r.started))
         print(f"{r.session:<12} {started:<19} {r.calls:>5} {r.input_tokens:>10} {round(r.prefill_per_call or 0):>8} "
-              f"{r.cache_read_tokens:>10} {_hit(r.hit_rate):>5} {r.fresh_tokens:>8} {r.output_tokens:>7} {r.cost_usd:>10.6f}")
+              f"{r.cache_read_tokens:>10} {_hit(r.hit_rate):>5} {r.fresh_tokens:>8} {r.output_tokens:>7} {r.cost_usd:>10.6f} {r.unfinished:>10}")
     print(f"total: {len(rows)} sessions, {len(calls)} calls, prefill {sum(r.input_tokens for r in rows)} tokens "
           f"(fresh {sum(r.fresh_tokens for r in rows)}), ${sum(r.cost_usd for r in rows):.6f}"
-          + ("; '-' holds the calls that named no session" if any(r.session == "-" for r in rows) else ""))
+          + _unfinished(rows) + ("; '-' holds the calls that named no session" if any(r.session == "-" for r in rows) else ""))
     return 0
 
 
