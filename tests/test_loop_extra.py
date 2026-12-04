@@ -4,7 +4,7 @@ import asyncio
 from aisdk.contract import Message, ModelResponse, TextPart, ToolCallPart, Usage
 from aisdk.contract.config import Budget
 from aisdk.core.agent import Agent
-from aisdk.core.loop import CallModel, ModelReturned, RunState, RunTools, Start, step
+from aisdk.core.loop import ModelReturned, RunState, RunTools, Start, step
 from aisdk.core.runstore import InMemoryRunStore
 from aisdk.core.session import InMemorySessionStore
 from aisdk.testkit import FakeClock, FakeModel, text_response, tool_call_response

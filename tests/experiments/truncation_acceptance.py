@@ -7,7 +7,7 @@ import asyncio
 
 import pytest
 
-from aisdk.contract import Message, ModelResponse, TextPart, ToolCallPart, Usage
+from aisdk.contract import ModelResponse, TextPart, ToolCallPart, Usage
 from aisdk.core.agent import Agent
 from aisdk.core.tools import function_tool
 from aisdk.testkit import FakeModel, text_response, tool_call_response

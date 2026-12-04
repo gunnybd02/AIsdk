@@ -69,7 +69,7 @@ def test_an_approver_can_answer_with_a_full_decision_naming_who_answered():
 def test_an_approver_that_breaks_is_a_refusal_never_an_approval():
     agent, model, runs = build(ScriptedApprover([RuntimeError("the chat is down")]),
                                [tool_call_response(("shell", {"cmd": "ls"})), text_response("ok")])
-    result = agent.run_sync("go")
+    assert agent.run_sync("go").stop == "completed"
     assert runs == []
     assert "the approver failed: RuntimeError: the chat is down" in model.requests[1].messages[2].content[0].content
 

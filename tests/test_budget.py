@@ -1,5 +1,4 @@
 """The budget: each cap stops a run that would otherwise go on."""
-import asyncio
 
 import pytest
 

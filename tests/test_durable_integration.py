@@ -12,7 +12,6 @@ from aisdk.cli.main import main
 from aisdk.config_loader import build_agent, config_from_dict
 from aisdk.contract import ToolResultPart
 from aisdk.contract.errors import ConfigError
-from aisdk.core.agent import Agent
 from aisdk.testkit import FakeModel, text_response, tool_call_response
 from aisdk.testkit.approvers import ScriptedApprover
 

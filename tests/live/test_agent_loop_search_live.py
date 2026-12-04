@@ -80,7 +80,8 @@ def test_citations_count_once_each_and_only_real_lines_are_valid():
                       "src/aisdk/core/loop.py:99999, nope/missing.py:1, README.md:1 and ../../etc/passwd:1", REPO)
     assert [(c.path, c.line, c.valid) for c in found] == [
         ("src/aisdk/core/loop.py", 120, True), ("src/aisdk/core/runner.py", 219, True), ("src/aisdk/core/loop.py", 99999, False),
-        ("nope/missing.py", 1, False), ("README.md", 1, True)], "a repeat counts once, a range counts its first line, a path with no file type is not a citation"
+        ("nope/missing.py", 1, False), ("README.md", 1, True)], \
+        "a repeat counts once, a range counts its first line, a path with no file type is not a citation"
 
 
 def test_a_bare_file_name_counts_when_it_is_unique_and_a_blank_line_does_not():
@@ -171,7 +172,8 @@ def test_the_model_researches_the_agent_loop_within_the_budget_and_cites_lines_t
     assert unchanged, "the repository changed during a read-only run"
     if skills:  # the skill asks for citations; what a run does with that asks is reported below, and compared across runs
         assert len(summary.citations) >= 3, "a run with the skills must cite lines"
-    report(run=name, answer_cut_at_max_tokens=summary.truncated, words=summary.answer_words, calls=len(summary.steps), tool_calls=summary.tool_calls, cost=round(summary.cost_usd, 6),
+    report(run=name, answer_cut_at_max_tokens=summary.truncated, words=summary.answer_words, calls=len(summary.steps),
+           tool_calls=summary.tool_calls, cost=round(summary.cost_usd, 6),
            cache=f"{(summary.cache_hit_rate or 0):.0%}", citations=f"{sum(c.valid for c in summary.citations)}/{len(summary.citations)}",
            seconds=round(summary.seconds, 1))
 

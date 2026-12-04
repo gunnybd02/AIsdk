@@ -297,14 +297,10 @@ def test_resume_exits_4_and_says_the_answer_was_cut(tmp_path, capsys, monkeypatc
 # The tests above were written by the implementer (DeepSeek, attempt 4 of docs/experiments/deepseek-max-tokens.md). The tests
 # below are the hidden acceptance tests it was graded with (tests/experiments/truncation_acceptance.py), kept here so the
 # behaviour stays pinned.
-import asyncio  # noqa: E402
 
-import pytest  # noqa: E402
 
-from aisdk.contract import Message, ModelResponse, TextPart, ToolCallPart, Usage  # noqa: E402
-from aisdk.core.agent import Agent  # noqa: E402
+from aisdk.contract import ModelResponse, Usage  # noqa: E402
 from aisdk.core.tools import function_tool  # noqa: E402
-from aisdk.testkit import FakeModel, text_response, tool_call_response  # noqa: E402
 
 
 def cut(text, *calls, output_tokens=5):

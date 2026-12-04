@@ -5,7 +5,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
 
 from aisdk.cli import main as cli
 from aisdk.cli.main import SAMPLE_CONFIG, main

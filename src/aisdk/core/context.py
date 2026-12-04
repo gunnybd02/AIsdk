@@ -113,7 +113,7 @@ def context_middleware(config: ContextConfig, summarize: Optional[Summarizer] = 
         before = estimate_tokens(messages, request.system)
 
         if config.strategy == "clear_tool_results":
-            sent, dropped, step = messages, 0, 0
+            sent, step = messages, 0
             while wanted_cut(total, step) > 0 and wanted_cut(total, step) <= total - config.keep_recent:
                 sent = _clear_results(messages, wanted_cut(total, step))
                 if not too_big(sent, request.system):

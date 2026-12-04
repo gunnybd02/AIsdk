@@ -69,15 +69,18 @@ def text_events(pieces, *, usage=None):
 def tool_events():
     delta = lambda i, d: ("content_block_delta", {"type": "content_block_delta", "index": i, "delta": d})  # noqa: E731
     return [
-        ("message_start", {"type": "message_start", "message": {"id": "msg_2", "usage": {"input_tokens": 40, "cache_read_input_tokens": 100, "output_tokens": 1}}}),
+        ("message_start", {"type": "message_start", "message": {"id": "msg_2", "usage": {
+            "input_tokens": 40, "cache_read_input_tokens": 100, "output_tokens": 1}}}),
         ("content_block_start", {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}),
         delta(0, {"type": "text_delta", "text": "Let me look"}),
         ("content_block_stop", {"type": "content_block_stop", "index": 0}),
-        ("content_block_start", {"type": "content_block_start", "index": 1, "content_block": {"type": "tool_use", "id": "toolu_1", "name": "search", "input": {}}}),
+        ("content_block_start", {"type": "content_block_start", "index": 1,
+                                 "content_block": {"type": "tool_use", "id": "toolu_1", "name": "search", "input": {}}}),
         delta(1, {"type": "input_json_delta", "partial_json": '{"q"'}),
         delta(1, {"type": "input_json_delta", "partial_json": ': "x"}'}),
         ("content_block_stop", {"type": "content_block_stop", "index": 1}),
-        ("content_block_start", {"type": "content_block_start", "index": 2, "content_block": {"type": "tool_use", "id": "toolu_2", "name": "fetch", "input": {}}}),
+        ("content_block_start", {"type": "content_block_start", "index": 2,
+                                 "content_block": {"type": "tool_use", "id": "toolu_2", "name": "fetch", "input": {}}}),
         ("content_block_stop", {"type": "content_block_stop", "index": 2}),
         ("message_delta", {"type": "message_delta", "delta": {"stop_reason": "tool_use"}, "usage": {"output_tokens": 30}}),
         ("message_stop", {"type": "message_stop"}),

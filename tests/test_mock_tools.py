@@ -4,7 +4,6 @@ import os
 
 import pytest
 
-from aisdk.contract import ToolCallPart
 from aisdk.contract.errors import ToolError
 from aisdk.core.agent import Agent
 from aisdk.ports.tools import Tool

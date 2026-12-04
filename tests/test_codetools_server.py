@@ -88,7 +88,8 @@ def lines(text):
 
 # --- the tools --------------------------------------------------------------------------------------------------------
 def test_the_server_lists_six_read_only_tools_with_schemas(tree):
-    process = subprocess.run([sys.executable, "-I", str(SERVER), str(tree)], input='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}\n'
+    process = subprocess.run([sys.executable, "-I", str(SERVER), str(tree)],
+                             input='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}\n'
                              '{"jsonrpc":"2.0","method":"notifications/initialized"}\n{"jsonrpc":"2.0","id":2,"method":"tools/list"}\n'
                              'not json at all\n{"jsonrpc":"2.0","id":3,"method":"ping"}\n{"jsonrpc":"2.0","id":4,"method":"nope"}\n',
                              capture_output=True, text=True, timeout=30)
@@ -163,7 +164,8 @@ def test_glob_refuses_patterns_that_climb_out(code, pattern):
 
 def test_read_numbers_the_lines_and_pages_with_offset_and_limit(code):
     assert lines(code("read", path="docs/notes.md")) == ["     1\tnotes about the app", "     2\tTODO write more"]
-    assert code("read", path="src/app.py", offset=8, limit=2) == '     8\tasync def serve(port):\n     9\t    """Serve on a port."""\n... [5 more lines after line 9]'
+    assert code("read", path="src/app.py", offset=8, limit=2) == (
+        '     8\tasync def serve(port):\n     9\t    """Serve on a port."""\n... [5 more lines after line 9]')
     big = code("read", path="src/lines.txt")
     assert big.splitlines()[0].startswith("     1\tline 0 ") and big.endswith("... [output cut at 30000 characters; use offset and limit]")
     assert code("read", path="src/long.txt").count("x") == 2000 and "…" in code("read", path="src/long.txt")

@@ -118,6 +118,7 @@ def summarize(result: RunResult, repo: Path) -> Report:
     hosts = [m.extra.get("served_by", "?") for m in result.messages if m.role == "assistant"]
     report = Report(stop=result.stop, answer_words=len(result.text.split()))
     current: Optional[dict] = None
+    current_tools: list[str] = []
     last_stop = ""
     for event in result.events:
         if isinstance(event, ModelResponded):
@@ -125,7 +126,7 @@ def summarize(result: RunResult, repo: Path) -> Report:
             if current:
                 report.steps.append(Step(**current, tools=tuple(current_tools)))  # type: ignore[arg-type]
             usage = event.usage
-            current_tools: list[str] = []
+            current_tools = []
             current = dict(number=event.step, input_tokens=usage.input_tokens, output_tokens=usage.output_tokens,
                            cache_read_tokens=usage.cache_read_tokens, cost_usd=usage.cost_usd, stop_reason=event.stop_reason,
                            host=hosts[len(report.steps)] if len(report.steps) < len(hosts) else "?")

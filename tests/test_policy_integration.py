@@ -169,7 +169,6 @@ class Terminal(io.StringIO):
 @pytest.fixture
 def cli_setup(tmp_path, monkeypatch):
     """A config with a tool the policy asks about, and a model that calls it once. Returns (config path, runs list)."""
-    runs = []
     module = tmp_path / "cli_tools_for_test.py"
     module.write_text(textwrap.dedent("""
         RUNS = []
