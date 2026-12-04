@@ -306,11 +306,14 @@
    "required": []
   },
   "GatewayCacheConfig": {
-   "hash": "5fd8cc8c5f5b0cf8",
+   "hash": "33b2a5d72ec8cd56",
    "properties": [
+    "group_size",
     "key",
+    "key_scope",
     "marks",
-    "ttl"
+    "ttl",
+    "warmup"
    ],
    "required": []
   },
@@ -351,7 +354,7 @@
    ]
   },
   "GatewayConfig": {
-   "hash": "9ac50c6332a831e0",
+   "hash": "90940174b3cfe6e9",
    "properties": [
     "allow_remote",
     "cache",

@@ -34,11 +34,20 @@ class GatewayRoute(Frozen):
 class GatewayCacheConfig(Frozen):
     """Prompt cache. ``marks``: ``auto`` adds cache marks to a request that has none when the model's family needs them
     (Claude, per ``core/cache/rules.json``), ``none`` never touches them. ``key`` sends a cache key per session
-    (``prompt_cache_key``); on its own it did not keep calls on one host in the experiments, so it is off by default."""
+    (``prompt_cache_key``); on its own it did not keep calls on one host in the experiments, so it is off by default. ``key_scope``
+and ``warmup`` are for many sessions that start at once (below)."""
 
     marks: Literal["auto", "none"] = "auto"
     key: bool = False
     ttl: Literal["5m", "1h"] = "5m"
+    key_scope: Literal["session", "group"] = "session"
+    """``group``: the sessions of one model, ``group_size`` at a time in the order they come, share one cache key, which
+    replaces the harness's own (OpenAI Chat and Responses requests). Sessions that start at once then share the part of the
+    prompt they have in common, without putting every session on one key (a key with too many calls a minute overflows)."""
+    group_size: int = Field(default=3, ge=1)
+    warmup: bool = False
+    """The first call of each later session of a group waits (60 seconds at most) until the first call of the group's first
+    session is done, so the part they share is in the cache before they ask for it."""
 
 
 class GatewayConfig(Frozen):
