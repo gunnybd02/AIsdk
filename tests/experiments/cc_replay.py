@@ -96,7 +96,15 @@ def subject(commit: str) -> str:
 
 
 def test_files(commit: str) -> list[str]:
-    return [f for f in changed_files(commit) if f.startswith("tests/")]
+    """The test modules the commit added or changed that exist at the commit: what pytest runs and grades. Other files it
+    changed under tests/ (data, helpers, a test file it deleted) still reach the workspace through ``changed_files``."""
+    return [f for f in changed_files(commit) if f.startswith("tests/") and f.endswith(".py") and Path(f).name.startswith("test_")
+            and file_at(commit, f) is not None]
+
+
+def commit_body(commit: str) -> str:
+    """The commit message without its subject line: how the original change was done, in its author's words."""
+    return _vcs("log", "-1", "--format=%b", commit).decode().strip()
 
 
 def source_files(commit: str) -> list[str]:
@@ -515,6 +523,7 @@ class Result:
     effort: Optional[str] = None  # the reasoning effort the gateway's route added
     hints: bool = False  # the task named the source files to change
     batch: bool = False  # the task asked to batch the tool calls the model already knows
+    how: bool = False  # the task gave the original commit's message body
     batching: dict = field(default_factory=dict)  # batch_stats of the run
     gateway_errors: list = field(default_factory=list)  # calls the upstream refused: status and its reason
 
@@ -535,9 +544,9 @@ def oracle(commit: str) -> int:
         export_tree(commit, root)
         run = run_tests(root, test_files(commit))
         mine = run.of(test_files(commit))
-        if not mine or any(v != "passed" for v in mine.values()):
+        if not any(v == "passed" for v in mine.values()) or any(v not in ("passed", "skipped") for v in mine.values()):
             raise AssertionError(f"{commit}: its own tests do not all pass at the commit: {run.collection_errors}")
-        return len(mine)
+        return sum(v == "passed" for v in mine.values())  # a skipped test (a live one, say) counts neither way
 
 
 def check(commits: Iterable[str]) -> dict[str, dict]:
@@ -565,15 +574,18 @@ def system_change(before: str, now: str, context: int = 60) -> Optional[dict]:
 
 
 HINTS = "\n\nThe original change edited these files: {files}."
+HOW = "\n\nHow the original change did it, in its author's words:\n{body}"
 BATCH = ("\n\nWhen you already know several edits or several files to read, make them in one reply, as several tool "
          "calls at once, instead of one per reply.")
 
 
-def task_prompt(commit: str, hints: bool = False, batch: bool = False) -> str:
+def task_prompt(commit: str, hints: bool = False, batch: bool = False, how: bool = False) -> str:
     """The task for a commit; with ``hints``, it also names the source files the original change edited (more hand-holding);
-    with ``batch``, it asks to make the tool calls the model already knows in one reply."""
+    with ``how``, it also gives the original commit's message body (the most hand-holding); with ``batch``, it asks to make the
+    tool calls the model already knows in one reply."""
     prompt = PROMPT.format(tests=", ".join(test_files(commit)), subject=subject(commit))
-    return prompt + (HINTS.format(files=", ".join(source_files(commit))) if hints else "") + (BATCH if batch else "")
+    return (prompt + (HINTS.format(files=", ".join(source_files(commit))) if hints else "")
+            + (HOW.format(body=commit_body(commit)) if how else "") + (BATCH if batch else ""))
 
 
 def batch_stats(per_turn: list[dict]) -> dict:
@@ -606,7 +618,7 @@ def gateway_for(model: str, host: str, effort: Optional[str], ledger: Path):
 
 def replay(commit: str, label: str, arm: Optional[str] = None, key_label: Optional[str] = None,
            previous_system: Optional[str] = None, model: str = MODEL, effort: Optional[str] = None, hints: bool = False,
-           host: Optional[str] = None, batch: bool = False) -> tuple[Result, str, str]:
+           host: Optional[str] = None, batch: bool = False, how: bool = False) -> tuple[Result, str, str]:
     """One run. Without ``arm`` it is the first experiment (cost from the key as well). With ``arm`` it runs through the proxy
     for ``key`` and ``pin``, and returns the first system prompt the proxy saw, to compare with the next run of the arm."""
     total = oracle(commit)
@@ -616,7 +628,7 @@ def replay(commit: str, label: str, arm: Optional[str] = None, key_label: Option
     try:
         before = run_tests(ws)
         tests = test_files(commit)
-        prompt = task_prompt(commit, hints, batch)
+        prompt = task_prompt(commit, hints, batch, how)
         base_url = BASE_URL
         if host is not None:
             ledger_dir = Path(tempfile.mkdtemp(prefix="ccr-ledger-"))
@@ -655,7 +667,7 @@ def replay(commit: str, label: str, arm: Optional[str] = None, key_label: Option
             system_hash=records[0]["system_hash"] if records else None,
             system_change=system_change(previous_system, first_system) if previous_system and first_system else None,
             model=model if model != MODEL else None, effort=effort, hints=hints, gateway_errors=[scrub(e)[:600] for e in refused],
-            batch=batch, batching=batch_stats(per_turn),
+            batch=batch, batching=batch_stats(per_turn), how=how,
         )
         return result, patch, first_system
     finally:
@@ -691,6 +703,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--effort", help="the reasoning effort the gateway adds: minimal, low, medium or high")
     parser.add_argument("--hints", action="store_true", help="name the source files to change in the task")
     parser.add_argument("--batch", action="store_true", help="ask the model to batch the tool calls it already knows")
+    parser.add_argument("--how", action="store_true", help="give the original commit's message body in the task")
     parser.add_argument("--out", help="the folder for this variant's results.json")
     parser.add_argument("--budget", type=float, default=0.7, help="stop the variant once its calls cost this much")
     args = parser.parse_args(argv)
@@ -702,7 +715,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.model or args.out:
         if not (args.model and args.host and args.out):
             parser.error("a variant needs --model, --host and --out")
-        return run_variant(args.model, args.host, args.effort, args.hints, Path(args.out), args.only, args.budget, args.batch)
+        return run_variant(args.model, args.host, args.effort, args.hints, Path(args.out), args.only, args.budget, args.batch,
+                           args.how)
     if not args.run:
         parser.print_help()
         return 2
@@ -747,23 +761,23 @@ def arm_plan(arms: Iterable[str], only: Optional[Iterable[str]] = None) -> list[
     return [(commit, label, arm) for commit, label in runs for arm in arms]
 
 
-def variant_label(commit: str, effort: Optional[str], hints: bool, batch: bool = False) -> str:
-    return f"{commit}:{effort or 'default'}{'+hints' if hints else ''}{'+batch' if batch else ''}"
+def variant_label(commit: str, effort: Optional[str], hints: bool, batch: bool = False, how: bool = False) -> str:
+    return f"{commit}:{effort or 'default'}{'+hints' if hints else ''}{'+how' if how else ''}{'+batch' if batch else ''}"
 
 
 def run_variant(model: str, host: str, effort: Optional[str], hints: bool, out: Path, only: Optional[list[str]] = None,
-                budget: float = 0.7, batch: bool = False) -> int:
+                budget: float = 0.7, batch: bool = False, how: bool = False) -> int:
     """One model, host, effort and level of hints on the eight commits; the cost is what the stream says each call cost."""
     extra = {"experiment": "model variant", "model": model, "host": host, "effort": effort, "hints": hints, "batch": batch,
-             "budget_usd": budget}
+             "how": how, "budget_usd": budget}
     results: list[Result] = []
     for commit in (only or COMMITS):
         spent = sum(r.calls_cost_usd or 0 for r in results)
         if spent >= budget:
             print(f"budget reached (${spent:.4f}); stopping before {commit}", flush=True)
             break
-        result, _, _ = replay(commit, variant_label(commit, effort, hints, batch), model=model, effort=effort, hints=hints, host=host,
-                              batch=batch)
+        result, _, _ = replay(commit, variant_label(commit, effort, hints, batch, how), model=model, effort=effort, hints=hints,
+                              host=host, batch=batch, how=how)
         results.append(result)
         save(results, out, extra)
         print(f"{result.label}: solved={result.solved} {result.grade['commit_tests_passed']}/{result.grade['commit_tests_total']} "

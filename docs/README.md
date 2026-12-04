@@ -24,6 +24,7 @@ Mục lục các tài liệu của AIsdk. ADR và báo cáo thí nghiệm không
 - [Thí nghiệm proxy: ghim host và khoá cache](experiments/deepseek-cache-proxy.md): ghim một host thì hết mất cache và rẻ hơn 44,9% (chỉ 11,8% nhờ cache, phần lớn còn lại nhờ đơn giá host); khoá cache một mình gần như không giúp; lượt đầu lạnh do system prompt của Claude Code đổi theo thư mục.
 - [Đo GPT-6 Luna (host flex)](experiments/gpt6-luna.md): 24/24 commit đạt, rẻ hơn DeepSeek không ghim khoảng 45% nhưng chậm khoảng 2,1 lần; effort `low` là đủ; chỉ tên tệp cần sửa thì rẻ hơn 24%; làm phụ tá cho Claude Haiku rẻ hơn 12–29% nhưng chậm gấp khoảng 4 lần (tệp subagent phải ghi tên model đầy đủ).
 - [Gộp lượt: nhắc model gọi một lần những gì đã biết](experiments/gop-luot.md): ít lượt hơn khoảng 18% và rẻ hơn khoảng 7,5% (cỡ bằng dao động giữa hai lần chạy), không nhanh hơn, không làm sai thêm; 32/32 lần đạt.
+- [Giao commit refactor cho GPT-6 Luna và DeepSeek](experiments/refactor-luna.md): chỉ cần đề bài và test; Luna đạt 3/3 ở mức đó, rẻ hơn DeepSeek khoảng 14% nhưng chậm hơn 1,5 lần; dán cả cách làm của commit gốc làm việc rộng ra và đắt hơn; chặn công cụ Skill khi chạy Luna trong Claude Code.
 
 ## Phân tích
 
