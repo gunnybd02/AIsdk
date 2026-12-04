@@ -89,6 +89,7 @@ class McpServer:
         self._pending: dict[int, "asyncio.Future[dict[str, Any]]"] = {}
         self._next_id = 0
         self._closed = False
+        self._exited = False  # the server's output ended: every later call fails at once instead of waiting for its timeout
         self._tools: list[McpTool] = []
         self.protocol_version = ""
 
@@ -209,6 +210,8 @@ class McpServer:
     async def _request(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
         if self._proc is None or self._closed:
             raise ToolError(f"the MCP server {self.name!r} is not running")
+        if self._exited:
+            raise ToolError(self._exit_message())
         self._next_id += 1
         request_id = self._next_id
         future: "asyncio.Future[dict[str, Any]]" = asyncio.get_running_loop().create_future()
@@ -243,6 +246,8 @@ class McpServer:
         proc = self._proc
         if proc is None or proc.stdin is None or proc.stdin.is_closing():
             raise ToolError(f"the MCP server {self.name!r} is not running")
+        if self._exited:
+            raise ToolError(self._exit_message())
         try:
             proc.stdin.write((json.dumps(message) + "\n").encode())
             await proc.stdin.drain()
@@ -274,7 +279,11 @@ class McpServer:
         except (asyncio.CancelledError, ValueError):
             pass  # closing, or a line over the limit (the pending calls fail below)
         finally:
-            self._fail_pending(f"the MCP server {self.name!r} exited{self._stderr_hint()}")
+            self._exited = True
+            self._fail_pending(self._exit_message())
+
+    def _exit_message(self) -> str:
+        return f"the MCP server {self.name!r} exited{self._stderr_hint()}"
 
     async def _drain_stderr(self) -> None:
         proc = self._proc
