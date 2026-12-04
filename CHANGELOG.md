@@ -15,6 +15,13 @@ có hộp cát và A2A.
 `AISDK_LIVE=1`). Chưa thử với API Anthropic thật; các test còn lại dùng phản hồi dựng sẵn và một máy chủ MCP giả chạy thật qua
 stdio.
 
+## Lời trả lời rỗng, sự kiện cuối có tên, MCP sau khi server chết
+
+Gateway đếm riêng lời trả lời rỗng (`empty_answer`: thành công, kết thúc đúng cách, 0 token, không giá), như lời từ chối của tier
+flex lúc tải cao; chúng vẫn nằm trong số lời gọi không có giá, nhưng không bị tính tiền. `aisdk gateway report` có cột `empty`, log
+của gateway ghi "empty answer". `last_event` giữ tên sự kiện có tên cuối cùng thay vì `[DONE]`. Client MCP báo lỗi ngay mọi lời gọi
+sau khi server thoát, thay vì chờ hết timeout; test MCP từng chập chờn nay đạt 24/24 lần khi chạy tám bản cùng lúc.
+
 ## Cách luồng kết thúc và tiền thật của Codex
 
 Sổ của gateway ghi cho mỗi lời gọi stream cách nó kết thúc (`stream_end`: `complete`, `upstream_closed`, `harness_closed`,
