@@ -350,3 +350,39 @@ def test_the_batching_experiment_runs_two_groups_twice_on_the_same_host():
     assert sorted(batching.SEQUENCES) == [("batch", 1), ("batch", 2), ("plain", 1), ("plain", 2)]
     assert batching.HOST == cr.PIN_HOST and batching.OUT == cr.REPO / "docs" / "experiments" / "batching"
     assert batching.BUDGET_EACH * len(batching.SEQUENCES) <= 0.8
+
+
+# ---------------------------------------------------------------- refactoring commits
+
+
+@needs_history
+def test_only_test_modules_that_exist_at_the_commit_are_run():
+    if not (cr.has_commit("937bd94") and cr.has_commit("836bd5f")):
+        pytest.skip("the refactoring commits are not in this clone")
+    moved = cr.test_files("937bd94")
+    assert "tests/arch/test_cycles.py" in moved and "tests/test_architecture.py" not in moved, "a deleted test file is not run"
+    assert "tests/arch/archlib.py" not in moved and "tests/test_architecture.py" in cr.changed_files("937bd94")
+    data = cr.test_files("836bd5f")
+    assert "tests/test_gateway_sessions.py" in data and "tests/data/public_api.json" not in data, "a data file is not a test"
+
+
+@needs_history
+def test_the_how_level_gives_the_original_commit_s_body():
+    if not cr.has_commit("789f9f0"):
+        pytest.skip("the refactoring commit is not in this clone")
+    body = cr.commit_body("789f9f0")
+    assert body and "\n" in body and not body.startswith("Cleanup 2")
+    helped = cr.task_prompt("789f9f0", hints=True)
+    assert cr.task_prompt("789f9f0", hints=True, how=True) == helped + cr.HOW.format(body=body)
+    assert "original change did it" not in helped
+    assert cr.variant_label("789f9f0", "low", True, how=True) == "789f9f0:low+hints+how"
+
+
+def test_the_refactor_experiment_runs_two_models_at_three_levels_on_three_commits():
+    sys.path.insert(0, str(Path(cr.__file__).parent))
+    import refactor_replay as rr
+
+    assert rr.COMMITS == ("937bd94", "789f9f0", "2ad2b92") and len(rr.SEQUENCES) == 6
+    assert rr.MODELS["luna"] == ("openai/gpt-6-luna", "openai/flex", "low") and rr.MODELS["deepseek"][1] == cr.PIN_HOST
+    assert rr.LEVELS == {"task": (False, False), "files": (True, False), "how": (True, True)}
+    assert round(rr.BUDGET_EACH * len(rr.SEQUENCES), 6) <= 1.2 and rr.OUT == cr.REPO / "docs" / "experiments" / "refactor"
