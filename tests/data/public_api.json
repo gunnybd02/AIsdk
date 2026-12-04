@@ -1,0 +1,1070 @@
+{
+ "names": {
+  "aisdk": [
+   "Agent",
+   "AgentConfig",
+   "Budget",
+   "CancelToken",
+   "ContextConfig",
+   "DurableConfig",
+   "FileMemoryStore",
+   "FileRunStore",
+   "FileSessionStore",
+   "InMemoryMemoryStore",
+   "InMemoryRunStore",
+   "InMemorySessionStore",
+   "InstructionsConfig",
+   "MemoryConfig",
+   "MemoryStore",
+   "Message",
+   "PolicyConfig",
+   "PolicyRule",
+   "RunCheckpoint",
+   "RunConflict",
+   "RunResult",
+   "RunStore",
+   "SessionConfig",
+   "SessionConflict",
+   "SessionStore",
+   "ToolSearchConfig",
+   "Usage",
+   "__version__",
+   "build_agent",
+   "function_tool",
+   "load_config",
+   "open_agent"
+  ],
+  "aisdk.contract": [
+   "AgentConfig",
+   "AnswerTruncated",
+   "ApprovalDecided",
+   "ApprovalRequested",
+   "Budget",
+   "BudgetExceeded",
+   "CacheConfig",
+   "ContextCompacted",
+   "ContextConfig",
+   "DurableConfig",
+   "Event",
+   "EventBase",
+   "Frozen",
+   "GatewayCacheConfig",
+   "GatewayCall",
+   "GatewayConfig",
+   "GatewayRoute",
+   "InstructionsConfig",
+   "McpServerConfig",
+   "MemoryConfig",
+   "MemoryItem",
+   "MemoryRecalled",
+   "Message",
+   "ModelFallback",
+   "ModelRequest",
+   "ModelRequested",
+   "ModelResponded",
+   "ModelResponse",
+   "MultiAgentConfig",
+   "OutputAccepted",
+   "OutputConfig",
+   "OutputRejected",
+   "Part",
+   "PendingApproval",
+   "PolicyConfig",
+   "PolicyDecided",
+   "PolicyRule",
+   "Price",
+   "ResultStop",
+   "RetryConfig",
+   "Retrying",
+   "RunCheckpoint",
+   "RunFinished",
+   "RunPaused",
+   "RunResult",
+   "RunResumed",
+   "RunStarted",
+   "RunStatus",
+   "ServedByChanged",
+   "Session",
+   "SessionConfig",
+   "SessionLoaded",
+   "StopReason",
+   "StreamChunk",
+   "SubagentConfig",
+   "SubagentFinished",
+   "SubagentStarted",
+   "TextDelta",
+   "TextPart",
+   "ToolCallDelta",
+   "ToolCallPart",
+   "ToolRequested",
+   "ToolResultPart",
+   "ToolReturned",
+   "ToolSearchConfig",
+   "ToolSpec",
+   "Usage",
+   "errors",
+   "export_schemas",
+   "split_model"
+  ],
+  "aisdk.core": [
+   "Agent",
+   "CancelToken",
+   "FunctionTool",
+   "Middleware",
+   "after",
+   "before",
+   "compose",
+   "emit",
+   "function_tool"
+  ],
+  "aisdk.ports": [
+   "ApprovalDecision",
+   "ApprovalRequest",
+   "Approver",
+   "Clock",
+   "Closable",
+   "ModelProvider",
+   "SessionConflict",
+   "SessionStore",
+   "SystemClock",
+   "Tool",
+   "Tracer",
+   "check_session_id"
+  ],
+  "aisdk.testkit": [
+   "FakeClock",
+   "FakeModel",
+   "ScriptItem",
+   "check_model_provider",
+   "text_response",
+   "tool_call_response"
+  ]
+ },
+ "schemas": {
+  "AgentConfig": {
+   "hash": "ee4c2a43a8db3732",
+   "properties": [
+    "budget",
+    "cache",
+    "context",
+    "durable",
+    "fallback",
+    "instructions",
+    "max_continuations",
+    "max_tokens",
+    "mcp",
+    "memory",
+    "model",
+    "multiagent",
+    "on_max_tokens",
+    "output",
+    "policy",
+    "prices",
+    "provider_options",
+    "retry",
+    "session",
+    "stream",
+    "subagents",
+    "system",
+    "tool_search",
+    "tools"
+   ],
+   "required": [
+    "model"
+   ]
+  },
+  "AnswerTruncated": {
+   "hash": "090c7637bb5e0878",
+   "properties": [
+    "continuing",
+    "output_tokens",
+    "run_id",
+    "seq",
+    "step",
+    "ts",
+    "type"
+   ],
+   "required": [
+    "continuing",
+    "output_tokens",
+    "step"
+   ]
+  },
+  "ApprovalDecided": {
+   "hash": "ba9a58c447857bce",
+   "properties": [
+    "approved",
+    "by",
+    "call_id",
+    "name",
+    "reason",
+    "run_id",
+    "seq",
+    "ts",
+    "type"
+   ],
+   "required": [
+    "approved",
+    "call_id",
+    "name"
+   ]
+  },
+  "ApprovalRequested": {
+   "hash": "90273988d753dc22",
+   "properties": [
+    "arguments",
+    "call_id",
+    "name",
+    "reason",
+    "run_id",
+    "seq",
+    "ts",
+    "type"
+   ],
+   "required": [
+    "call_id",
+    "name"
+   ]
+  },
+  "Budget": {
+   "hash": "dcc1a8f9e7511152",
+   "properties": [
+    "max_seconds",
+    "max_steps",
+    "max_tokens",
+    "max_usd"
+   ],
+   "required": []
+  },
+  "BudgetExceeded": {
+   "hash": "780f8a06d515e36c",
+   "properties": [
+    "kind",
+    "limit",
+    "run_id",
+    "seq",
+    "ts",
+    "type",
+    "used"
+   ],
+   "required": [
+    "kind",
+    "limit"
+   ]
+  },
+  "CacheConfig": {
+   "hash": "65b3398369a358df",
+   "properties": [
+    "mode",
+    "ttl"
+   ],
+   "required": []
+  },
+  "ContextCompacted": {
+   "hash": "6d1b7d21536a095e",
+   "properties": [
+    "dropped_messages",
+    "run_id",
+    "seq",
+    "strategy",
+    "summary_tokens",
+    "tokens_after",
+    "tokens_before",
+    "ts",
+    "type"
+   ],
+   "required": [
+    "dropped_messages",
+    "strategy",
+    "tokens_after",
+    "tokens_before"
+   ]
+  },
+  "ContextConfig": {
+   "hash": "8fc0ab3de363018e",
+   "properties": [
+    "chunk",
+    "keep_recent",
+    "max_tokens",
+    "strategy",
+    "summary_max_tokens",
+    "summary_model"
+   ],
+   "required": []
+  },
+  "DurableConfig": {
+   "hash": "4caf4dd62ff1121d",
+   "properties": [
+    "dir",
+    "unfinished"
+   ],
+   "required": []
+  },
+  "Event": {
+   "hash": "ad398ea9ba050669",
+   "properties": [],
+   "required": []
+  },
+  "GatewayCacheConfig": {
+   "hash": "5fd8cc8c5f5b0cf8",
+   "properties": [
+    "key",
+    "marks",
+    "ttl"
+   ],
+   "required": []
+  },
+  "GatewayCall": {
+   "hash": "c142dce9176dd1ea",
+   "properties": [
+    "agent",
+    "cache_read_tokens",
+    "cache_write_tokens",
+    "cost_usd",
+    "error",
+    "host",
+    "input_tokens",
+    "marks_added",
+    "model",
+    "output_tokens",
+    "path",
+    "previous_host",
+    "refused",
+    "route",
+    "seconds",
+    "sent_keys",
+    "status",
+    "stream",
+    "system_hash",
+    "ts",
+    "ttfb_s",
+    "wire"
+   ],
+   "required": [
+    "path",
+    "status",
+    "ts",
+    "wire"
+   ]
+  },
+  "GatewayConfig": {
+   "hash": "9ac50c6332a831e0",
+   "properties": [
+    "allow_remote",
+    "cache",
+    "key_env",
+    "ledger",
+    "listen",
+    "max_usd",
+    "routes",
+    "timeout_s",
+    "upstream"
+   ],
+   "required": []
+  },
+  "GatewayRoute": {
+   "hash": "096a1da12a13e344",
+   "properties": [
+    "body",
+    "fallbacks",
+    "hosts",
+    "match"
+   ],
+   "required": [
+    "hosts",
+    "match"
+   ]
+  },
+  "InstructionsConfig": {
+   "hash": "83bc06680daecb17",
+   "properties": [
+    "rules",
+    "skills"
+   ],
+   "required": []
+  },
+  "McpServerConfig": {
+   "hash": "3f4bd729370247d5",
+   "properties": [
+    "command",
+    "env",
+    "name",
+    "timeout_s"
+   ],
+   "required": [
+    "command",
+    "name"
+   ]
+  },
+  "MemoryConfig": {
+   "hash": "f923d8374f2c60f5",
+   "properties": [
+    "default_ttl_days",
+    "dir",
+    "recall",
+    "tools"
+   ],
+   "required": []
+  },
+  "MemoryItem": {
+   "hash": "4c04a9e779b23344",
+   "properties": [
+    "created_at",
+    "expires_at",
+    "id",
+    "session_id",
+    "source",
+    "tags",
+    "text",
+    "updated_at"
+   ],
+   "required": [
+    "id",
+    "text"
+   ]
+  },
+  "MemoryRecalled": {
+   "hash": "6d958e684ee62c07",
+   "properties": [
+    "ids",
+    "run_id",
+    "seq",
+    "ts",
+    "type"
+   ],
+   "required": [
+    "ids"
+   ]
+  },
+  "Message": {
+   "hash": "6432d514582be2c5",
+   "properties": [
+    "content",
+    "extra",
+    "role"
+   ],
+   "required": [
+    "content",
+    "role"
+   ]
+  },
+  "ModelFallback": {
+   "hash": "5c1bc4fa2d426c2d",
+   "properties": [
+    "from_model",
+    "reason",
+    "run_id",
+    "seq",
+    "to_model",
+    "ts",
+    "type"
+   ],
+   "required": [
+    "from_model",
+    "reason",
+    "to_model"
+   ]
+  },
+  "ModelRequest": {
+   "hash": "9cd1fcf239604079",
+   "properties": [
+    "cache_key",
+    "cache_ttl",
+    "extra",
+    "max_tokens",
+    "messages",
+    "model",
+    "response_format",
+    "stream",
+    "system",
+    "temperature",
+    "tool_choice",
+    "tools"
+   ],
+   "required": [
+    "messages",
+    "model"
+   ]
+  },
+  "ModelRequested": {
+   "hash": "629b1b9d351c31e8",
+   "properties": [
+    "model",
+    "run_id",
+    "seq",
+    "step",
+    "ts",
+    "type"
+   ],
+   "required": [
+    "model",
+    "step"
+   ]
+  },
+  "ModelResponded": {
+   "hash": "5a9c15f167ae48c3",
+   "properties": [
+    "model",
+    "run_id",
+    "seq",
+    "step",
+    "stop_reason",
+    "ts",
+    "type",
+    "usage"
+   ],
+   "required": [
+    "model",
+    "step",
+    "stop_reason",
+    "usage"
+   ]
+  },
+  "ModelResponse": {
+   "hash": "1d90fe357ec4d9c6",
+   "properties": [
+    "content",
+    "extra",
+    "model",
+    "raw_id",
+    "stop_reason",
+    "usage"
+   ],
+   "required": [
+    "model"
+   ]
+  },
+  "MultiAgentConfig": {
+   "hash": "5a2ea46c3edd10e3",
+   "properties": [
+    "agents_dir",
+    "max_depth",
+    "max_parallel",
+    "model_map",
+    "tool_map",
+    "tool_name"
+   ],
+   "required": []
+  },
+  "OutputAccepted": {
+   "hash": "dbc269979bfccb91",
+   "properties": [
+    "rejected",
+    "run_id",
+    "seq",
+    "source",
+    "step",
+    "ts",
+    "type"
+   ],
+   "required": [
+    "source",
+    "step"
+   ]
+  },
+  "OutputConfig": {
+   "hash": "e871b71e4605d8d7",
+   "properties": [
+    "description",
+    "json_schema",
+    "max_retries",
+    "mode",
+    "model",
+    "name",
+    "schema_file"
+   ],
+   "required": []
+  },
+  "OutputRejected": {
+   "hash": "f9991e06ac3e3107",
+   "properties": [
+    "attempt",
+    "errors",
+    "run_id",
+    "seq",
+    "source",
+    "step",
+    "ts",
+    "type"
+   ],
+   "required": [
+    "attempt",
+    "errors",
+    "source",
+    "step"
+   ]
+  },
+  "Part": {
+   "hash": "38483eca82352cd2",
+   "properties": [],
+   "required": []
+  },
+  "PendingApproval": {
+   "hash": "a93a7d06b44c5085",
+   "properties": [
+    "call",
+    "reason"
+   ],
+   "required": [
+    "call"
+   ]
+  },
+  "PolicyConfig": {
+   "hash": "ccb4c579bf4aa04c",
+   "properties": [
+    "approval_timeout_s",
+    "default",
+    "redact",
+    "redact_builtin",
+    "rules",
+    "untrusted"
+   ],
+   "required": []
+  },
+  "PolicyDecided": {
+   "hash": "656614cae2cfacdf",
+   "properties": [
+    "action",
+    "call_id",
+    "name",
+    "reason",
+    "rule",
+    "run_id",
+    "seq",
+    "ts",
+    "type"
+   ],
+   "required": [
+    "action",
+    "call_id",
+    "name"
+   ]
+  },
+  "PolicyRule": {
+   "hash": "22f36c350e5745d2",
+   "properties": [
+    "action",
+    "name",
+    "reason",
+    "tool",
+    "when"
+   ],
+   "required": [
+    "action"
+   ]
+  },
+  "Price": {
+   "hash": "2bb1c80391f66bdf",
+   "properties": [
+    "cache_read_per_mtok",
+    "cache_write_per_mtok",
+    "input_per_mtok",
+    "output_per_mtok"
+   ],
+   "required": [
+    "input_per_mtok",
+    "output_per_mtok"
+   ]
+  },
+  "RetryConfig": {
+   "hash": "61cb82b52a5fe63f",
+   "properties": [
+    "base_delay_s",
+    "max_attempts",
+    "max_delay_s",
+    "timeout_s"
+   ],
+   "required": []
+  },
+  "Retrying": {
+   "hash": "72ef8c677e0a727b",
+   "properties": [
+    "attempt",
+    "delay_s",
+    "error",
+    "run_id",
+    "seq",
+    "ts",
+    "type"
+   ],
+   "required": [
+    "attempt",
+    "delay_s",
+    "error"
+   ]
+  },
+  "RunCheckpoint": {
+   "hash": "857610cf5afefe03",
+   "properties": [
+    "done_results",
+    "elapsed_s",
+    "error",
+    "messages",
+    "pending",
+    "run_id",
+    "session_id",
+    "started",
+    "status",
+    "steps",
+    "stop",
+    "task",
+    "text",
+    "updated_at",
+    "usage",
+    "version"
+   ],
+   "required": [
+    "messages",
+    "run_id",
+    "status",
+    "version"
+   ]
+  },
+  "RunFinished": {
+   "hash": "d1aad65d7f1e9ab5",
+   "properties": [
+    "error",
+    "run_id",
+    "seq",
+    "stop",
+    "text",
+    "ts",
+    "type",
+    "usage"
+   ],
+   "required": [
+    "stop"
+   ]
+  },
+  "RunPaused": {
+   "hash": "0ed392eb734b0144",
+   "properties": [
+    "call_ids",
+    "run_id",
+    "seq",
+    "ts",
+    "type"
+   ],
+   "required": [
+    "call_ids"
+   ]
+  },
+  "RunResult": {
+   "hash": "520a1eb8ef533cbf",
+   "properties": [
+    "error",
+    "events",
+    "messages",
+    "output",
+    "pending",
+    "run_id",
+    "session_id",
+    "session_version",
+    "steps",
+    "stop",
+    "text",
+    "usage"
+   ],
+   "required": [
+    "events",
+    "messages",
+    "run_id",
+    "steps",
+    "stop",
+    "text",
+    "usage"
+   ]
+  },
+  "RunResumed": {
+   "hash": "c8bbd61ab2ce5a9a",
+   "properties": [
+    "failed",
+    "from_step",
+    "rerun",
+    "run_id",
+    "seq",
+    "skipped",
+    "ts",
+    "type"
+   ],
+   "required": [
+    "from_step"
+   ]
+  },
+  "RunStarted": {
+   "hash": "bcdb30af4b3a48f6",
+   "properties": [
+    "run_id",
+    "seq",
+    "task",
+    "ts",
+    "type"
+   ],
+   "required": []
+  },
+  "ServedByChanged": {
+   "hash": "e6490dcd516c2784",
+   "properties": [
+    "after",
+    "before",
+    "run_id",
+    "seq",
+    "step",
+    "ts",
+    "type"
+   ],
+   "required": [
+    "after",
+    "before",
+    "step"
+   ]
+  },
+  "Session": {
+   "hash": "5d55063d82040161",
+   "properties": [
+    "messages",
+    "session_id",
+    "updated_at",
+    "version"
+   ],
+   "required": [
+    "messages",
+    "session_id",
+    "version"
+   ]
+  },
+  "SessionConfig": {
+   "hash": "d35703eff8bf7653",
+   "properties": [
+    "dir"
+   ],
+   "required": []
+  },
+  "SessionLoaded": {
+   "hash": "9985fc7e6ce069ab",
+   "properties": [
+    "messages",
+    "repaired",
+    "run_id",
+    "seq",
+    "session_id",
+    "ts",
+    "type"
+   ],
+   "required": [
+    "messages",
+    "session_id"
+   ]
+  },
+  "StreamChunk": {
+   "hash": "54058c44c7b3e314",
+   "properties": [
+    "arguments_delta",
+    "call_id",
+    "index",
+    "name",
+    "response",
+    "text",
+    "type"
+   ],
+   "required": [
+    "type"
+   ]
+  },
+  "SubagentConfig": {
+   "hash": "4c1e43b0e33a17b8",
+   "properties": [
+    "cache",
+    "description",
+    "max_steps",
+    "max_tokens",
+    "max_usd",
+    "model",
+    "name",
+    "output",
+    "source",
+    "system",
+    "tools"
+   ],
+   "required": [
+    "description",
+    "name"
+   ]
+  },
+  "SubagentFinished": {
+   "hash": "8710ae6e7dedcbcf",
+   "properties": [
+    "call_id",
+    "error",
+    "name",
+    "run_id",
+    "seconds",
+    "seq",
+    "steps",
+    "stop",
+    "ts",
+    "type",
+    "usage"
+   ],
+   "required": [
+    "call_id",
+    "name",
+    "steps",
+    "stop",
+    "usage"
+   ]
+  },
+  "SubagentStarted": {
+   "hash": "709579d6b12db019",
+   "properties": [
+    "call_id",
+    "depth",
+    "model",
+    "name",
+    "run_id",
+    "seq",
+    "task",
+    "ts",
+    "type"
+   ],
+   "required": [
+    "call_id",
+    "model",
+    "name"
+   ]
+  },
+  "TextDelta": {
+   "hash": "ebcf0b8d0d0fe746",
+   "properties": [
+    "run_id",
+    "seq",
+    "text",
+    "ts",
+    "type"
+   ],
+   "required": [
+    "text"
+   ]
+  },
+  "TextPart": {
+   "hash": "c4d46b759cada05b",
+   "properties": [
+    "cache_breakpoint",
+    "text",
+    "type"
+   ],
+   "required": [
+    "text"
+   ]
+  },
+  "ToolCallDelta": {
+   "hash": "3cf3a1b128b4ab2d",
+   "properties": [
+    "arguments_delta",
+    "call_id",
+    "index",
+    "name",
+    "run_id",
+    "seq",
+    "ts",
+    "type"
+   ],
+   "required": [
+    "index"
+   ]
+  },
+  "ToolCallPart": {
+   "hash": "08dbfc0cedb611a2",
+   "properties": [
+    "arguments",
+    "id",
+    "name",
+    "type"
+   ],
+   "required": [
+    "id",
+    "name"
+   ]
+  },
+  "ToolRequested": {
+   "hash": "153a8b71793ce269",
+   "properties": [
+    "arguments",
+    "call_id",
+    "name",
+    "run_id",
+    "seq",
+    "ts",
+    "type"
+   ],
+   "required": [
+    "call_id",
+    "name"
+   ]
+  },
+  "ToolResultPart": {
+   "hash": "0e9fe3a151954a32",
+   "properties": [
+    "cache_breakpoint",
+    "call_id",
+    "content",
+    "is_error",
+    "type"
+   ],
+   "required": [
+    "call_id",
+    "content"
+   ]
+  },
+  "ToolReturned": {
+   "hash": "7a6bc6ff400e199e",
+   "properties": [
+    "call_id",
+    "duration_s",
+    "is_error",
+    "name",
+    "run_id",
+    "seq",
+    "ts",
+    "type"
+   ],
+   "required": [
+    "call_id",
+    "is_error",
+    "name"
+   ]
+  },
+  "ToolSearchConfig": {
+   "hash": "4e79faf341f76e41",
+   "properties": [
+    "enabled",
+    "max_results",
+    "pinned"
+   ],
+   "required": []
+  },
+  "ToolSpec": {
+   "hash": "68fb26d7bb5f7693",
+   "properties": [
+    "cache_breakpoint",
+    "description",
+    "input_schema",
+    "name"
+   ],
+   "required": [
+    "name"
+   ]
+  },
+  "Usage": {
+   "hash": "e73317c71fd09124",
+   "properties": [
+    "cache_read_tokens",
+    "cache_write_tokens",
+    "cost_usd",
+    "input_tokens",
+    "output_tokens"
+   ],
+   "required": []
+  }
+ }
+}

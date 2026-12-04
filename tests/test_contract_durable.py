@@ -1,5 +1,4 @@
-"""Slice 4 adds types to the contract. Nothing written by slices 1 to 3 may stop being readable."""
-import hashlib
+"""The contract of durable runs: checkpoints, pending approvals, pause and resume. Data written before them still reads."""
 import json
 
 import pytest
@@ -9,31 +8,13 @@ from aisdk.contract import (
     AgentConfig, DurableConfig, Event, Message, PendingApproval, RunCheckpoint, RunPaused, RunResult, RunResumed,
     ToolCallPart, ToolResultPart, Usage, export_schemas,
 )
-from test_contract_slice2 import SLICE1_HASHES
-from test_contract_slice3 import SLICE2_HASHES
 
-# Short hashes of the JSON Schema of the types slice 3 added, taken at the end of slice 3.
-SLICE3_HASHES = {
-    "SessionConfig": "d35703eff8bf7653", "ContextConfig": "8fc0ab3de363018e", "MemoryConfig": "f923d8374f2c60f5",
-    "InstructionsConfig": "83bc06680daecb17", "SessionLoaded": "9985fc7e6ce069ab",
-    "ContextCompacted": "6d1b7d21536a095e", "MemoryRecalled": "6d958e684ee62c07", "MemoryItem": "4c04a9e779b23344",
-}  # ``Session`` embeds ``Message``, which slice 5 grew with an optional field: see tests/test_contract_slice5.py
 NEW_MODELS = [DurableConfig, PendingApproval, RunCheckpoint, RunPaused, RunResumed]
-
-
-def _hash(schema) -> str:
-    return hashlib.sha256(json.dumps(schema, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def checkpoint(**kw):
     base = dict(run_id="r1", version=1, status="running", messages=(Message.user("hi"),))
     return RunCheckpoint(**{**base, **kw})
-
-
-def test_types_from_slices_1_to_3_that_did_not_grow_have_the_same_schema():
-    schemas = export_schemas()
-    for name, expected in {**SLICE1_HASHES, **SLICE2_HASHES, **SLICE3_HASHES}.items():
-        assert _hash(schemas[name]) == expected, f"{name} changed"
 
 
 def test_the_types_that_grew_only_gained_optional_things_and_old_data_still_reads():
@@ -43,10 +24,10 @@ def test_the_types_that_grew_only_gained_optional_things_and_old_data_still_read
     assert "pending" in schemas["RunResult"]["properties"]
     assert "paused" in json.dumps(schemas["RunResult"]["properties"]["stop"])
     assert AgentConfig.model_validate({"model": "a/b"}).durable == DurableConfig()
-    assert "paused" not in json.dumps(schemas["RunFinished"]), "RunFinished keeps its slice 1 schema"
+    assert "paused" not in json.dumps(schemas["RunFinished"]), "RunFinished keeps its first schema"
 
 
-def test_a_slice_3_result_still_reads_and_a_paused_result_can_carry_what_it_waits_for():
+def test_an_older_result_still_reads_and_a_paused_result_can_carry_what_it_waits_for():
     old = {"run_id": "r", "stop": "completed", "text": "x", "usage": Usage().model_dump(), "steps": 1, "messages": [],
            "events": []}
     assert RunResult.model_validate(old).pending == ()

@@ -1,16 +1,13 @@
-"""Slice 5 gives Message and ModelResponse an optional ``extra``. Everything that embeds them grew with them, and nothing else changed."""
-import hashlib
+"""Message and ModelResponse carry an optional ``extra`` (provider data that must travel with the answer). Everything that
+embeds them grew with them, and data written without it still reads."""
 import json
 
 import pytest
 from pydantic import ValidationError
 
 from aisdk.contract import AgentConfig, Message, ModelRequest, ModelResponse, Session, StreamChunk, TextPart, export_schemas
-from test_contract_slice2 import SLICE1_HASHES
-from test_contract_slice3 import SLICE2_HASHES
-from test_contract_slice4 import SLICE3_HASHES
 
-# The types that embed Message or ModelResponse: what they had before slice 5 (every field and which were required).
+# The types that embed Message or ModelResponse: what they had before ``extra`` (every field and which were required).
 BEFORE = {
     "Message": ({"role", "content"}, {"role", "content"}),
     "ModelRequest": ({"model", "messages", "system", "tools", "max_tokens", "temperature", "cache_key", "cache_ttl",
@@ -19,16 +16,6 @@ BEFORE = {
     "StreamChunk": ({"type", "text", "index", "call_id", "name", "arguments_delta", "response"}, {"type"}),
     "Session": ({"session_id", "version", "messages", "updated_at"}, {"session_id", "version", "messages"}),
 }
-
-
-def _hash(schema) -> str:
-    return hashlib.sha256(json.dumps(schema, sort_keys=True).encode()).hexdigest()[:16]
-
-
-def test_types_that_nothing_in_slice_5_touches_still_have_their_old_schema():
-    schemas = export_schemas()
-    for name, expected in {**SLICE1_HASHES, **SLICE2_HASHES, **SLICE3_HASHES}.items():
-        assert _hash(schemas[name]) == expected, f"{name} changed"
 
 
 @pytest.mark.parametrize("name", sorted(BEFORE))

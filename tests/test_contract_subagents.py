@@ -1,4 +1,4 @@
-"""Slice 11 adds to the contract and changes nothing: subagents and their limits, two events, and the system prompt's hash on a
+"""The contract grows, and nothing it had changes: subagents and their limits, two events, and the system prompt's hash on a
 gateway ledger line. Old data still reads."""
 import json
 

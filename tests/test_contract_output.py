@@ -1,4 +1,4 @@
-"""Slice 10 adds to the contract and changes nothing: the output configuration, two fields of a model request, the run's output
+"""The contract grows, and nothing it had changes: the output configuration, two fields of a model request, the run's output
 and a stop for an output that never fit, two events. Old data still reads."""
 import json
 

@@ -1,6 +1,4 @@
-"""Slice 3 adds types to the contract. Nothing written by slice 1 or slice 2 may stop being readable."""
-import hashlib
-import json
+"""The contract of sessions, context, memory and instructions. Data written before them still reads."""
 
 import pytest
 from pydantic import TypeAdapter, ValidationError
@@ -9,26 +7,9 @@ from aisdk.contract import (
     AgentConfig, ContextCompacted, ContextConfig, Event, InstructionsConfig, MemoryConfig, MemoryItem, MemoryRecalled,
     Message, RunResult, Session, SessionConfig, SessionLoaded, export_schemas,
 )
-from test_contract_slice2 import SLICE1_HASHES
 
-# Short hashes of the JSON Schema of the types slice 2 added, taken at the end of slice 2.
-SLICE2_HASHES = {
-    "PolicyRule": "22f36c350e5745d2", "PolicyConfig": "ccb4c579bf4aa04c", "McpServerConfig": "3f4bd729370247d5",
-    "ToolSearchConfig": "4e79faf341f76e41", "PolicyDecided": "656614cae2cfacdf",
-    "ApprovalRequested": "90273988d753dc22", "ApprovalDecided": "ba9a58c447857bce",
-}
 NEW_MODELS = [SessionConfig, ContextConfig, MemoryConfig, InstructionsConfig, SessionLoaded, ContextCompacted,
               MemoryRecalled, MemoryItem, Session]
-
-
-def _hash(schema) -> str:
-    return hashlib.sha256(json.dumps(schema, sort_keys=True).encode()).hexdigest()[:16]
-
-
-def test_types_from_slices_1_and_2_that_did_not_grow_have_the_same_schema():
-    schemas = export_schemas()
-    for name, expected in {**SLICE1_HASHES, **SLICE2_HASHES}.items():
-        assert _hash(schemas[name]) == expected, f"{name} changed"
 
 
 def test_the_types_that_grew_only_gained_optional_things():
@@ -43,7 +24,7 @@ def test_the_types_that_grew_only_gained_optional_things():
     assert {"policy_decided", "approval_decided", "session_loaded", "context_compacted", "memory_recalled"} <= kinds
 
 
-def test_a_slice_2_configuration_still_loads_and_the_new_parts_are_off():
+def test_a_configuration_without_sessions_still_loads_and_the_new_parts_are_off():
     config = AgentConfig.model_validate({"model": "echo/x", "policy": {"default": "ask"},
                                          "mcp": [{"name": "a", "command": ["x"]}]})
     assert config.session == SessionConfig() and config.session.dir is None
@@ -52,7 +33,7 @@ def test_a_slice_2_configuration_still_loads_and_the_new_parts_are_off():
     assert config.instructions.rules == () and config.instructions.skills == ()
 
 
-def test_a_result_written_by_slice_2_still_reads_back_with_no_session():
+def test_a_result_written_before_sessions_still_reads_back_with_no_session():
     old = {"run_id": "r", "stop": "completed", "text": "hi", "usage": {}, "steps": 1, "messages": [], "events": []}
     result = RunResult.model_validate(old)
     assert result.session_id is None and result.session_version is None
