@@ -114,7 +114,16 @@ class GatewayCall(Frozen):
     system_hash: Optional[str] = None  # of the request's system prompt: a harness's subagents each have their own
     agent: Optional[str] = None  # a short name for that system prompt (its first words), to group the ledger by agent
     session: Optional[str] = None  # a hash of the conversation the call belongs to (never the id itself), to group by run
+    # how a streamed answer ended: its closing event came (complete), the upstream stopped sending before it (upstream_closed),
+    # the harness hung up first (harness_closed), or reading from the upstream failed (upstream_error); None when not streamed
+    stream_end: Optional[Literal["complete", "upstream_closed", "harness_closed", "upstream_error"]] = None
+    last_event: Optional[str] = None  # the type of the last event a streamed answer carried (only its name, never its content)
 
     @property
     def host_changed(self) -> bool:
         return self.host is not None and self.previous_host is not None and self.host != self.previous_host
+
+    @property
+    def unfinished(self) -> bool:
+        """A streamed answer that did not reach its closing event: its usage, and so its cost, may be missing."""
+        return self.stream_end is not None and self.stream_end != "complete"

@@ -15,6 +15,13 @@ có hộp cát và A2A.
 `AISDK_LIVE=1`). Chưa thử với API Anthropic thật; các test còn lại dùng phản hồi dựng sẵn và một máy chủ MCP giả chạy thật qua
 stdio.
 
+## Cách luồng kết thúc và tiền thật của Codex
+
+Sổ của gateway ghi cho mỗi lời gọi stream cách nó kết thúc (`stream_end`: `complete`, `upstream_closed`, `harness_closed`,
+`upstream_error`) và tên sự kiện cuối; khi harness ngắt, gateway đóng luôn kết nối lên upstream. `aisdk gateway report` có cột
+`unfinished`. Đo lại với usage của khoá: các lời gọi không có giá của Codex là lời từ chối của tier flex lúc tải cao, không tốn tiền;
+sổ khớp với khoá trong vòng 4% (xem [báo cáo](docs/experiments/codex-loi-goi-do-dang.md)).
+
 ## Lớp giữa harness và nhà cung cấp
 
 Gateway xử lý đủ kiểu OpenAI Responses (Codex): ghim host theo route, khoá cache, usage và chi phí từ `response.completed`, tên

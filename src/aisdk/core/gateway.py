@@ -251,6 +251,9 @@ class Observed:
             self.cost_usd = float(usage["cost"])
 
 
+_CLOSING = {"message_stop", "response.completed", "response.failed", "response.incomplete", "error"}
+
+
 def _tier(answer: Mapping[str, object]) -> Optional[str]:
     """Where a Responses answer was served when it names no host: OpenRouter's Responses API leaves ``provider`` out but says the
     ``service_tier`` (``flex``, ``default``...), which for OpenAI's models is what the pinned host decides."""
@@ -260,24 +263,39 @@ def _tier(answer: Mapping[str, object]) -> Optional[str]:
 
 @dataclass
 class AnswerReader:
-    """Reads an answer as it passes: line by line for a stream, whole for a body."""
+    """Reads an answer as it passes: line by line for a stream, whole for a body. For a stream it also keeps the type of the
+    last event and whether the closing event came: Anthropic's ``message_stop``, Chat's ``[DONE]`` or a finish reason, a
+    Responses ``response.completed``, ``response.failed`` or ``response.incomplete``, or an ``error`` event."""
 
     wire: Wire
     seen: Observed = field(default_factory=Observed)
+    last_event: Optional[str] = None
+    finished: bool = False
 
     def line(self, raw: bytes) -> None:
         text = raw.decode("utf-8", "replace").strip()
         if not text.startswith("data:"):
             return
         payload = text[5:].strip()
-        if not payload or payload == "[DONE]":
+        if payload == "[DONE]":
+            self.last_event, self.finished = "[DONE]", True
+            return
+        if not payload:
             return
         try:
             event = json.loads(payload)
         except json.JSONDecodeError:
             return
         if isinstance(event, dict):
+            self._mark(event)
             self._event(event)
+
+    def _mark(self, event: dict) -> None:
+        kind = event.get("type") or event.get("object")
+        self.last_event = str(kind)[:60] if kind else self.last_event
+        choices = event.get("choices") if isinstance(event.get("choices"), list) else []
+        if kind in _CLOSING or any(isinstance(c, Mapping) and c.get("finish_reason") for c in choices):
+            self.finished = True
 
     def body(self, raw: bytes) -> None:
         try:
@@ -384,6 +402,7 @@ class Row(_CacheShare):
     cost_usd: float = 0.0
     unpriced: int = 0
     cache_write_tokens: int = 0
+    unfinished: int = 0  # streamed answers that never reached their closing event
     host_changes: int = 0
     refused: int = 0
     errors: int = 0
@@ -405,6 +424,7 @@ def summarize(calls: Iterable[GatewayCall]) -> list[Row]:
         else:
             row.cost_usd += call.cost_usd
         row.host_changes += call.host_changed
+        row.unfinished += call.unfinished
         row.refused += call.refused is not None
         row.errors += call.status >= 400 and call.refused is None
     return sorted(rows.values(), key=lambda r: (-r.cost_usd, r.model, r.host))
@@ -423,6 +443,7 @@ class AgentRow(_CacheShare):
     output_tokens: int = 0
     cost_usd: float = 0.0
     models: set = field(default_factory=set)
+    unfinished: int = 0
 
 
 def summarize_agents(calls: Iterable[GatewayCall]) -> list[AgentRow]:
@@ -437,6 +458,7 @@ def summarize_agents(calls: Iterable[GatewayCall]) -> list[AgentRow]:
         row.cache_write_tokens += call.cache_write_tokens
         row.output_tokens += call.output_tokens
         row.cost_usd += call.cost_usd or 0.0
+        row.unfinished += call.unfinished
         if call.model:
             row.models.add(call.model)
     return sorted(rows.values(), key=lambda r: (-r.cost_usd, r.agent))
@@ -455,6 +477,7 @@ class SessionRow(_CacheShare):
     output_tokens: int = 0
     cost_usd: float = 0.0
     models: set = field(default_factory=set)
+    unfinished: int = 0
 
     @property
     def prefill_per_call(self) -> Optional[float]:
@@ -476,6 +499,7 @@ def summarize_sessions(calls: Iterable[GatewayCall]) -> list[SessionRow]:
         row.cache_write_tokens += call.cache_write_tokens
         row.output_tokens += call.output_tokens
         row.cost_usd += call.cost_usd or 0.0
+        row.unfinished += call.unfinished
         if call.model:
             row.models.add(call.model)
     return sorted(rows.values(), key=lambda r: (r.started, r.session))

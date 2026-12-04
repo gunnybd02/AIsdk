@@ -315,7 +315,7 @@
    "required": []
   },
   "GatewayCall": {
-   "hash": "5c406db3fcde0ced",
+   "hash": "fcc464ed3c71f081",
    "properties": [
     "agent",
     "cache_read_tokens",
@@ -324,6 +324,7 @@
     "error",
     "host",
     "input_tokens",
+    "last_event",
     "marks_added",
     "model",
     "output_tokens",
@@ -336,6 +337,7 @@
     "session",
     "status",
     "stream",
+    "stream_end",
     "system_hash",
     "ts",
     "ttfb_s",
