@@ -168,7 +168,8 @@ class Gateway:
             status, message = core.refusal(wire, self.ledger.spent, self.config.max_usd or 0.0)
             self.ledger.add(GatewayCall(ts=now, wire=wire, path=bare_path, model=model, route=route.match if route else None,
                                         status=status, stream=bool(body.get("stream")), refused="budget",
-                                        seconds=round(time.monotonic() - started, 3), system_hash=system_hash, agent=agent))
+                                        seconds=round(time.monotonic() - started, 3), system_hash=system_hash, agent=agent,
+                                        session=core.session_key(session)))
             self._say(f"refused {model}: budget ${self.config.max_usd:.2f} spent")
             _send(handler, status, "application/json", message)
             return
@@ -197,6 +198,7 @@ class Gateway:
                 cache_read_tokens=seen.cache_read_tokens, cache_write_tokens=seen.cache_write_tokens,
                 output_tokens=seen.output_tokens, cost_usd=seen.cost_usd, ttfb_s=round(state["ttfb"], 3),
                 seconds=round(time.monotonic() - started, 3), marks_added=marks, system_hash=system_hash, agent=agent,
+                session=core.session_key(session),
                 error=_error_text(state.get("error_body")) if failed else None,
                 sent_keys=tuple(sorted(sent)) if failed else (),
             )
