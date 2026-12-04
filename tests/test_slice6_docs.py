@@ -8,7 +8,7 @@ from pathlib import Path
 from aisdk.adapters.mcp import McpServer
 from aisdk.config_loader import config_from_dict
 from aisdk.core.policy import Policy
-from aisdk.core.skills import discover_skills
+from aisdk.adapters.skills import discover_skills
 from aisdk.contract import ToolCallPart
 
 REPO = Path(__file__).resolve().parents[1]

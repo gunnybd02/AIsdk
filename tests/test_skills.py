@@ -5,7 +5,7 @@ import os
 import pytest
 
 from aisdk.contract.errors import ConfigError, ToolError
-from aisdk.core.skills import (MAX_RULES_BYTES, MAX_SKILL_BYTES, discover_skills, load_rules, parse_skill, skill_tools,
+from aisdk.adapters.skills import (MAX_RULES_BYTES, MAX_SKILL_BYTES, discover_skills, load_rules, parse_skill, skill_tools,
                                skills_system)
 
 

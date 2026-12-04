@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from aisdk.contract.errors import ToolError
-from aisdk.core.skills import MAX_SKILL_BYTES, discover_skills, parse_skill, skill_tools, skills_system
+from aisdk.adapters.skills import MAX_SKILL_BYTES, discover_skills, parse_skill, skill_tools, skills_system
 
 REPO = Path(__file__).resolve().parents[1]
 SKILLS = REPO / "examples" / "skills"

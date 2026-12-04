@@ -7,7 +7,7 @@ import pytest
 from aisdk.config_loader import build_agent, config_from_dict
 from aisdk.contract.errors import ConfigError
 from aisdk.core import function_tool
-from aisdk.core.claude_agents import load_claude_agents, parse_front_matter, subagent_from_file
+from aisdk.adapters.claude_agents import load_claude_agents, parse_front_matter, subagent_from_file
 from aisdk.testkit import FakeModel, text_response, tool_call_response
 
 REPO = Path(__file__).resolve().parents[1]

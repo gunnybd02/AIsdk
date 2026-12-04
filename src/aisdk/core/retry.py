@@ -1,13 +1,12 @@
 """Retry with a growing pause, and a time limit for each model call. A middleware for the model pipeline."""
 import asyncio
-import random
 from typing import Any, Callable, Optional
 
 from aisdk.contract.config import RetryConfig
 from aisdk.contract.errors import ModelError, ModelTimeoutError
 from aisdk.contract.events import Retrying
 from aisdk.core.pipeline import Handler, emit
-from aisdk.ports.clock import Clock, SystemClock
+from aisdk.ports.clock import Clock, SystemClock, random_jitter
 
 
 class RetryMiddleware:
@@ -28,7 +27,7 @@ class RetryMiddleware:
                  jitter: Optional[Callable[[], float]] = None) -> None:
         self._config = config or RetryConfig()
         self._clock = clock or SystemClock()
-        self._jitter = jitter or (lambda: random.uniform(0.5, 1.0))
+        self._jitter = jitter or random_jitter
 
     def _pause(self, attempt: int, error: ModelError) -> float:
         cfg = self._config

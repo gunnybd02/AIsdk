@@ -58,6 +58,14 @@ def test_the_default_jitter_keeps_the_pause_between_half_and_all_of_the_backoff(
     assert clock.sleeps and all(4.0 <= s <= 8.0 for s in clock.sleeps)
 
 
+def test_the_default_jitter_is_the_chance_the_clock_port_gives_and_stays_between_half_and_one():
+    from aisdk.ports.clock import random_jitter
+
+    assert RetryMiddleware()._jitter is random_jitter
+    factors = [random_jitter() for _ in range(200)]
+    assert all(0.5 <= f <= 1.0 for f in factors) and len(set(factors)) > 1
+
+
 def test_the_retry_after_of_the_provider_is_waited_but_not_beyond_the_maximum():
     model = FakeModel([RateLimitError("slow", retry_after=7.0), text_response("ok")])
     agent, clock = agent_with(model, RetryConfig(base_delay_s=1.0, max_delay_s=30.0))
