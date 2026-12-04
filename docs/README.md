@@ -18,6 +18,11 @@ Mục lục các tài liệu của AIsdk. ADR và báo cáo thí nghiệm không
 - [ADR 0011: nhiều agent, subagent dùng chung với Claude Code, cache không nổ bill](adr/0011-nhieu-agent.md): công cụ `delegate`, tiền của con trong trần của cha, khoá cache theo con, đọc `.claude/agents`, sổ theo agent, số đo và sáu khuyến nghị.
 - [ADR 0012: AIsdk là lớp giữa harness và nhà cung cấp](adr/0012-lop-giua-harness-provider.md): ba kiểu API, gateway làm gì thay harness, số đo từ sổ của gateway, cách thêm một harness mới.
 
+## Hướng dẫn
+
+- [Bản ghi quan sát của gateway](observe.md): `observe = 1`, sink, preset `aisdk` và `aisdlc`, tự khai dạng bản ghi trong cấu
+  hình; cách AISDLC ghi lại các lần chạy Codex và dsh.
+
 ## Thí nghiệm có số đo
 
 - [DeepSeek tự sửa lỗi max_tokens qua AIsdk](experiments/deepseek-max-tokens.md): bốn lần làm, chấm bằng 17 test nghiệm thu, bảng chi phí và bản vá; [đặc tả](specs/max-tokens.md).

@@ -15,6 +15,13 @@ có hộp cát và A2A.
 `AISDK_LIVE=1`). Chưa thử với API Anthropic thật; các test còn lại dùng phản hồi dựng sẵn và một máy chủ MCP giả chạy thật qua
 stdio.
 
+## Bản ghi quan sát cho harness và công cụ quy trình
+
+`observe = 1` cho gateway ghi thêm, với mỗi lời gọi model, các bản ghi quan sát vào một tệp JSONL. Dạng bản ghi khai trong
+`[observe_output]`: preset `aisdk` (cả lời gọi), preset `aisdlc` (hàng cho `pl_usage`, `pl_spans`, `act_tool_calls` của AISDLC),
+hoặc tự khai từng trường từ `call.*`, `usage.*`, `tool.*`, `tag.*` và hằng, không sửa code. Sổ và bản ghi có thêm id của câu trả
+lời và tên các công cụ model yêu cầu, không bao giờ có tham số. Xem [docs/observe.md](docs/observe.md).
+
 ## Khoá cache theo nhóm, làm nóng, Codex thử lại nhiều hơn
 
 Gateway có thêm tuỳ chọn cache, mặc định tắt: `key_scope = "group"` (các phiên cùng model chung một khoá cache, `group_size`
