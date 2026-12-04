@@ -136,10 +136,16 @@ def workspace(commit: str, dest: Optional[Path] = None) -> Path:
         else:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(content)
+    snapshot(dest, f"before {commit}")
+    return dest
+
+
+def snapshot(dest: Path, message: str) -> None:
+    """Make ``dest`` a repository whose one commit holds all of it: the workspace and the oracle's tree are alike, so a test
+    that needs a repository runs (or is skipped) in both."""
     _vcs("init", "-q", cwd=dest)
     _vcs("add", "-A", cwd=dest)
-    _vcs("-c", "user.name=replay", "-c", "user.email=replay@example.invalid", "commit", "-q", "-m", f"before {commit}", cwd=dest)
-    return dest
+    _vcs("-c", "user.name=replay", "-c", "user.email=replay@example.invalid", "commit", "-q", "-m", message, cwd=dest)
 
 
 # ---------------------------------------------------------------- running the tests
@@ -548,6 +554,7 @@ def oracle(commit: str) -> int:
     with tempfile.TemporaryDirectory(prefix="ccr-oracle-") as tmp:
         root = Path(tmp)
         export_tree(commit, root)
+        snapshot(root, f"at {commit}")
         run = run_tests(root, test_files(commit))
         mine = run.of(test_files(commit))
         if not any(v == "passed" for v in mine.values()) or any(v not in ("passed", "skipped") for v in mine.values()):
