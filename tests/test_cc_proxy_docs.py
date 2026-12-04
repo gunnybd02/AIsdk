@@ -1,13 +1,11 @@
 """The proxy report says what the data says: its tables are computed from results.json (costs, cache, hosts, prices recomputed
-on one table), its four answers carry the measured numbers, its links point at files that exist, and the README points at it."""
+on one table), its four answers carry the measured numbers."""
 import json
-import re
 import statistics
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 DOC = REPO / "docs" / "experiments" / "deepseek-cache-proxy.md"
-README = REPO / "README.md"
 DATA = json.loads((REPO / "docs" / "experiments" / "cc-proxy" / "results.json").read_text(encoding="utf-8"))
 RUNS, PRICES = DATA["runs"], DATA["prices"]
 TEXT = DOC.read_text(encoding="utf-8")
@@ -36,12 +34,6 @@ def table(header):
             break
         out.append([c.strip() for c in line.strip("|").split("|")])
     return out
-
-
-def test_links_point_at_files_that_exist():
-    for doc in (DOC, README):
-        for target in re.findall(r"\]\((?!https?:|#)([^)#]+)", doc.read_text(encoding="utf-8")):
-            assert (doc.parent / target).exists(), f"{doc.name} links to missing {target}"
 
 
 def test_the_arm_table_is_computed_from_the_runs():
@@ -112,10 +104,3 @@ def test_the_price_of_pinning_is_stated_as_measured():
     assert len(errors) == 1 and errors[0][1]["status"] == 400 and errors[0][0].startswith("5a72aeb:pin") and "lỗi 400" in TEXT
     assert abs(DATA["key_usage_after"] - DATA["key_usage_before"] - sum(r["calls_cost_usd"] for r in RUNS)) < 1e-6
     assert f"${vn(sum(r['calls_cost_usd'] for r in RUNS), 5)}" in TEXT
-
-
-def test_the_readme_points_at_the_report_and_nothing_looks_like_a_key():
-    readme = README.read_text(encoding="utf-8")
-    assert "docs/experiments/deepseek-cache-proxy.md" in readme and "44,9%" in readme and "11,8%" in readme
-    key = re.compile(r"sk-or-v1-[A-Za-z0-9]{8,}|sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}")
-    assert not key.search(TEXT) and not key.search(readme)

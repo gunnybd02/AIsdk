@@ -1,4 +1,4 @@
-"""Slice 3 end to end: sessions, compaction, memory, rules and skills built from a configuration, and from the CLI."""
+"""Sessions and memory end to end: sessions, compaction, memory, rules and skills built from a configuration, and from the CLI."""
 import asyncio
 import json
 import textwrap

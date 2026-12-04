@@ -1,4 +1,4 @@
-"""Slice 4 end to end: durable runs built from a configuration, paused for approval, resumed, and driven from the command line."""
+"""Durable runs end to end: durable runs built from a configuration, paused for approval, resumed, and driven from the command line."""
 import asyncio
 import json
 import textwrap

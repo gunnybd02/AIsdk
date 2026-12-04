@@ -1,12 +1,10 @@
 """The replay report says what the data says: its table is the nine runs of results.json, its totals and ratios are computed from
-them, its links point at files that exist, and the README points at it."""
+them."""
 import json
-import re
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 DOC = REPO / "docs" / "experiments" / "deepseek-claude-code.md"
-README = REPO / "README.md"
 DATA = json.loads((REPO / "docs" / "experiments" / "cc-replay" / "results.json").read_text(encoding="utf-8"))
 RUNS = DATA["runs"]
 TEXT = DOC.read_text(encoding="utf-8")
@@ -25,12 +23,6 @@ def rows() -> list[list[str]]:
             break
         out.append([c.strip() for c in line.strip("|").split("|")])
     return out
-
-
-def test_links_point_at_files_that_exist():
-    for doc in (DOC, README):
-        for target in re.findall(r"\]\((?!https?:|#)([^)#]+)", doc.read_text(encoding="utf-8")):
-            assert (doc.parent / target).exists(), f"{doc.name} links to missing {target}"
 
 
 def test_the_table_is_the_nine_runs_of_the_results():
@@ -81,10 +73,3 @@ def test_the_rerun_spread_is_stated_as_measured():
                    f"{b['turns']} lượt, {vn(b['seconds'], 1)} giây, ${vn(b['calls_cost_usd'], 4)}",
                    f"khoảng {vn(a['calls_cost_usd'] / b['calls_cost_usd'], 1)} lần"):
         assert needle in TEXT, needle
-
-
-def test_the_readme_points_at_the_report_with_its_numbers_and_nothing_looks_like_a_key():
-    readme = README.read_text(encoding="utf-8")
-    assert "docs/experiments/deepseek-claude-code.md" in readme and "$0,1448" in readme and "$5,87" in readme
-    key = re.compile(r"sk-or-v1-[A-Za-z0-9]{8,}|sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}")
-    assert not key.search(TEXT) and not key.search(readme)

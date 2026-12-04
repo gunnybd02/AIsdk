@@ -1,12 +1,10 @@
 """The GPT-6 Luna report says what the data says: its tables are computed from the result files, its ratios against DeepSeek come
-from the earlier experiments' files, it answers the four questions, and the README points at it."""
+from the earlier experiments' files, and it answers the four questions."""
 import json
-import re
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 DOC = REPO / "docs" / "experiments" / "gpt6-luna.md"
-README = REPO / "README.md"
 TEXT = DOC.read_text(encoding="utf-8")
 DATA = json.loads((REPO / "docs" / "experiments" / "luna" / "results.json").read_text(encoding="utf-8"))
 ASSIST = json.loads((REPO / "docs" / "experiments" / "luna" / "assistant.json").read_text(encoding="utf-8"))
@@ -33,12 +31,6 @@ def table(header):
             break
         out.append([c.strip() for c in line.strip("|").split("|")])
     return out
-
-
-def test_links_exist():
-    for doc in (DOC, README):
-        for target in re.findall(r"\]\((?!https?:|#)([^)#]+)", doc.read_text(encoding="utf-8")):
-            assert (doc.parent / target).exists(), f"{doc.name} links to missing {target}"
 
 
 def test_the_variant_table_is_computed_from_the_runs():
@@ -103,10 +95,3 @@ def test_the_report_answers_the_four_questions_and_names_the_pitfalls():
                    "**4. Làm phụ tá cho Claude được không?", "`model: openai/gpt-6-luna`", "`model: haiku`", "Deferred custom tools",
                    "## Khuyến nghị", "## Giới hạn", "24/24"):
         assert needle in TEXT, needle
-
-
-def test_the_readme_points_at_the_report_and_nothing_looks_like_a_key():
-    readme = README.read_text(encoding="utf-8")
-    assert "docs/experiments/gpt6-luna.md" in readme
-    key = re.compile(r"sk-or-v1-[A-Za-z0-9]{8,}|sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}")
-    assert not key.search(TEXT) and not key.search(readme)

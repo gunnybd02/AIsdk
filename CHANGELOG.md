@@ -1,0 +1,91 @@
+# Nhật ký thay đổi
+
+Trạng thái của AIsdk theo từng lát. Mỗi lát thêm một mục ở đầu danh sách và sửa phần Hiện trạng; mục cũ không sửa lại. Quyết định
+thiết kế của từng lát nằm trong ADR cùng số, xem [mục lục tài liệu](docs/README.md).
+
+## Hiện trạng
+
+Bản `0.1.0.dev0`, chưa ổn định. Viết bằng Python từ 3.11. Giấy phép Apache-2.0 ([LICENSE.txt](LICENSE.txt)).
+
+Phủ các bài toán 1, 2, 3, 5, 6, 7, 8, 9, 10, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 27 và 28; làm một phần bài 24 và 25 (đánh dấu
+không tin cậy và che bí mật bằng mẫu, chưa có kiểm tra đầu vào bằng model), và bài 29 (có model giả, chưa ghi và phát lại). Chưa
+có hộp cát và A2A.
+
+Đã chạy thật với một model qua OpenRouter và với một server MCP của bên thứ ba (các ca trong `tests/live`, chỉ chạy khi
+`AISDK_LIVE=1`). Chưa thử với API Anthropic thật; các test còn lại dùng phản hồi dựng sẵn và một máy chủ MCP giả chạy thật qua
+stdio.
+
+## Dọn dẹp sau lát 11
+
+Các luật kiến trúc thành test trong `tests/arch`: tầng, không vòng import, core không tự làm I/O, không hai hàm trùng thân, trần
+400 dòng code mỗi tệp, số module mà một module của core được import, `except` rộng chỉ ở chỗ có lý do, tên tệp test, ảnh chụp API
+public và schema (`tests/data/public_api.json`), ruff và mypy. Trạng thái chuyển từ README sang tệp này, mục lục tài liệu sang
+[docs/README.md](docs/README.md). `aisdk.core.skills` và `aisdk.core.claude_agents` chuyển sang `aisdk.adapters.skills` và
+`aisdk.adapters.claude_agents`, vì chúng đọc tệp.
+
+## Lát 11: nhiều agent
+
+Một công cụ `delegate` giao việc cho agent con (song song, có giới hạn độ sâu và số con cùng lúc); tiền của con tính vào usage và
+trần của cha, các con chạy cùng lúc chia đều phần còn lại; khoá cache theo tên con; đọc thẳng subagent của Claude Code
+(`.claude/agents/*.md`); gateway tách sổ theo từng subagent (xem ADR 0011).
+
+## Lát 10: đầu ra có cấu trúc
+
+`agent.run(task, output=Invoice)` trả `result.output` đã kiểm theo schema (model pydantic hoặc JSON Schema); sai thì model nhận
+lỗi kèm đường dẫn trường và tự sửa, hết lượt thì `stop="invalid_output"` (CLI mã 5); ba chế độ `tool`, `native`, `prompted` chạy
+được với mọi hãng; `[output]` trong cấu hình và `aisdk run --output-schema` (xem ADR 0010).
+
+## Lát 9: gateway cho mọi harness
+
+`aisdk gateway serve` chạy một gateway cục bộ mà Claude Code, opencode trỏ vào bằng base URL: ghim host theo danh sách có thứ tự
+(hết mất cache, giá biết trước), tự thêm dấu cache cho Claude khi harness không đặt, ghi chi phí thật của từng lời gọi vào sổ,
+dừng harness bằng lỗi 402 khi hết ngân sách; `aisdk gateway report` tổng sổ (xem ADR 0009).
+
+## Lát 8: cache theo họ model
+
+Luật cache chọn theo họ model trước (Claude, Gemini, Qwen cần dấu, dù gọi qua nhà cung cấp nào), rồi mới theo nhà cung cấp;
+adapter kiểu OpenAI gửi `cache_control` trên phần nội dung được đánh dấu, nên Claude qua OpenRouter giờ cache được (lượt hai rẻ
+hơn khoảng 10 lần); gửi `prompt_cache_key` cho OpenAI và OpenRouter để giữ các lượt trên một host; sự kiện `ServedByChanged` khi
+host đổi. Thêm giấy phép Apache-2.0, trần `pydantic<3` và một job CI chạy với pydantic mới nhất (xem ADR 0008).
+
+## Lát 7: câu trả lời bị cắt
+
+Câu trả lời dừng ở `max_tokens` giờ cho `stop="truncated"`, sự kiện `AnswerTruncated` và mã thoát 4 thay vì giả làm `completed`;
+`on_max_tokens = "continue"` tự nhờ model viết tiếp (tối đa `max_continuations` lần); lời gọi công cụ bị cắt dở không bao giờ
+chạy. Mã sửa do DeepSeek viết qua chính AIsdk, chấm bằng 17 test nghiệm thu nó không thấy (4 lần làm, $0,0715, một lần đạt trọn;
+xem ADR 0007).
+
+## Lát 6: MCP thật và skills thật
+
+Client MCP nối được server `@modelcontextprotocol/server-filesystem` của bên thứ ba (qua `npx`, không phải sửa client); server
+công cụ mã chỉ đọc tự viết (`grep` bằng ripgrep, `glob`, `read`, `ls`, `outline`, `bash` hẹp); hai skill thật trong
+`examples/skills`; một việc tìm hiểu agent loop trên model thật có bảng chi phí và kiểm trích dẫn `path:line` (chín lần chạy, tổng
+$0,0144; số liệu trong ADR 0006).
+
+## Lát 5: chạy thật với OpenRouter
+
+Adapter cho API tương thích OpenAI (preset `openrouter`, `openai`), ghim host (`only`, `allow_fallbacks`) để giữ prompt cache, giữ
+`reasoning_details` và gửi lại nguyên vẹn, ghi host đã phục vụ mỗi câu trả lời, chi phí và cache đọc từ usage; bộ công cụ giả kiểu
+Claude; 18 ca chạy thật qua OpenRouter (đều đạt, xem ADR 0005).
+
+## Lát 4: chạy bền
+
+Lưu checkpoint sau mỗi bước và mỗi kết quả công cụ (kho bộ nhớ hoặc tệp, ghi nguyên tử, báo xung đột); `resume` chạy tiếp một lần
+chạy đã chết mà không lặp công cụ đã xong (công cụ dở dang mặc định báo lỗi chứ không lặp); lời gọi cần duyệt tạm dừng lần chạy
+(`paused`) để tắt tiến trình, duyệt sau bằng `resume`.
+
+## Lát 3: phiên và trí nhớ
+
+Lưu và nối tiếp hội thoại theo mã phiên (kho bộ nhớ hoặc tệp, ghi nguyên tử, báo xung đột); sửa hội thoại bị cắt giữa lượt; nén
+ngữ cảnh khi quá dài (xoá kết quả công cụ cũ, cắt cửa sổ, hoặc tóm tắt) mà không đổi thứ đã lưu và giữ được cache; bộ nhớ dài hạn
+có nguồn gốc và hạn dùng, công cụ `memory_*` và nhớ lại ở đầu lần chạy; tệp rules và skills nạp dần.
+
+## Lát 2: kiểm soát công cụ
+
+Luật cho phép, cấm hoặc hỏi người cho từng công cụ; cổng người duyệt (hỏi ở terminal, hết giờ hoặc huỷ thì từ chối); che bí mật
+trong kết quả công cụ và đánh dấu nội dung không tin cậy; client MCP qua stdio; tìm công cụ để chỉ nạp mô tả khi cần.
+
+## Lát 1: lõi chạy agent
+
+Vòng lặp có ngân sách, huỷ và công cụ; hook trước và sau mỗi lời gọi; thử lại, hết giờ và chuỗi model dự phòng; chính sách prompt
+cache theo từng hãng và chuẩn hoá token, chi phí; adapter Anthropic; vết OpenTelemetry; model giả để kiểm thử.

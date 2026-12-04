@@ -1,4 +1,4 @@
-"""Slice 2 end to end: policy, approval, MCP and tool search built from a configuration file, from code, and from the CLI."""
+"""Tool control end to end: policy, approval, MCP and tool search built from a configuration file, from code, and from the CLI."""
 import asyncio
 import io
 import runpy

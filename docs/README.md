@@ -1,0 +1,34 @@
+# Tài liệu
+
+Mục lục các tài liệu của AIsdk. ADR và báo cáo thí nghiệm không sửa sau khi merge; trạng thái hiện tại nằm trong
+[CHANGELOG.md](../CHANGELOG.md).
+
+## Quyết định thiết kế (ADR)
+
+- [ADR 0001: kiến trúc của lõi](adr/0001-kien-truc.md): cổng và bộ chuyển, vòng lặp thuần, một luồng sự kiện, pipeline hook.
+- [ADR 0002: chính sách công cụ, duyệt và MCP](adr/0002-chinh-sach-duyet-mcp.md): luật tất định, cổng người duyệt, bảo vệ kết quả, client MCP, tìm công cụ.
+- [ADR 0003: phiên, nén ngữ cảnh, bộ nhớ, rules và skills](adr/0003-phien-nen-bo-nho.md): kho phiên và xung đột, sửa lượt bị cắt, nén giữ cache, tóm tắt tính vào usage, bộ nhớ có nguồn gốc, skills nạp dần.
+- [ADR 0004: chạy bền, chạy tiếp và tạm dừng chờ duyệt](adr/0004-chay-ben.md): checkpoint và nhật ký công cụ, không lặp việc đã xong, công cụ dở dang, tạm dừng bền, xung đột phiên bản.
+- [ADR 0005: adapter OpenRouter và lần chạy thật đầu tiên](adr/0005-openrouter-chay-that.md): ghim host, reasoning_details quay vòng, kết quả chạy thật gồm số liệu cache theo host.
+- [ADR 0006: MCP thật, skills thật và chi phí của một việc tìm hiểu mã](adr/0006-mcp-that-skills-that-chi-phi.md): hai server, hai skill, bảng chi phí chín lần chạy có và không skill, và những gì lần chạy thật làm lộ ra.
+- [ADR 0007: câu trả lời bị cắt ở max_tokens, và để DeepSeek tự sửa](adr/0007-max-tokens-deepseek.md): `truncated` và `continue`, thí nghiệm bốn lần DeepSeek làm, thử thật; [bảng thí nghiệm và bản vá](experiments/deepseek-max-tokens.md), [đặc tả](specs/max-tokens.md).
+- [ADR 0008: prompt cache theo họ model, khoá cache và cảnh báo đổi host](adr/0008-cache-theo-ho-model.md): ba trục (kiểu API, họ model, host), bảng luật, dấu `cache_control` qua OpenRouter, `prompt_cache_key`, `ServedByChanged`, số đo thật.
+- [ADR 0009: gateway cho mọi harness](adr/0009-gateway.md): vì sao ghim host quan trọng hơn cache, chỗ của từng phần, route có thứ tự, dấu cache tự thêm, sổ và trần 402, kết quả chạy thật với Claude Code.
+- [ADR 0010: đầu ra có cấu trúc theo schema, tự kiểm và sửa](adr/0010-dau-ra-co-cau-truc.md): ba chế độ, vòng sửa, tập con JSON Schema, kết quả 24/24 trên DeepSeek và Claude, luật ẩn được sửa sau một lần.
+- [ADR 0011: nhiều agent, subagent dùng chung với Claude Code, cache không nổ bill](adr/0011-nhieu-agent.md): công cụ `delegate`, tiền của con trong trần của cha, khoá cache theo con, đọc `.claude/agents`, sổ theo agent, số đo và sáu khuyến nghị.
+
+## Thí nghiệm có số đo
+
+- [DeepSeek tự sửa lỗi max_tokens qua AIsdk](experiments/deepseek-max-tokens.md): bốn lần làm, chấm bằng 17 test nghiệm thu, bảng chi phí và bản vá; [đặc tả](specs/max-tokens.md).
+- [DeepSeek trong Claude Code làm lại 8 commit](experiments/deepseek-claude-code.md): 9/9 lần đạt bằng test có sẵn, không hồi quy, cache trúng 94%, tổng $0,1448 (Claude Code tự báo $5,87); kém đi khi phải sửa phần lõi đan xen.
+- [Thí nghiệm proxy: ghim host và khoá cache](experiments/deepseek-cache-proxy.md): ghim một host thì hết mất cache và rẻ hơn 44,9% (chỉ 11,8% nhờ cache, phần lớn còn lại nhờ đơn giá host); khoá cache một mình gần như không giúp; lượt đầu lạnh do system prompt của Claude Code đổi theo thư mục.
+- [Đo GPT-6 Luna (host flex)](experiments/gpt6-luna.md): 24/24 commit đạt, rẻ hơn DeepSeek không ghim khoảng 45% nhưng chậm khoảng 2,1 lần; effort `low` là đủ; chỉ tên tệp cần sửa thì rẻ hơn 24%; làm phụ tá cho Claude Haiku rẻ hơn 12–29% nhưng chậm gấp khoảng 4 lần (tệp subagent phải ghi tên model đầy đủ).
+
+## Phân tích
+
+- [Phân tích mã nguồn mở cho AIsdk](phan-tich-ma-nguon-mo.md): các SDK agent và thư viện hiện có, ma trận phủ 33 bài toán, khuyến nghị.
+- [Plugin và prompt cache trong các harness](harness-plugin-va-prompt-cache.md): Codex CLI, opencode, DeepSeek Harness và các harness khác lưu, quản lý plugin và tối ưu prompt cache ra sao.
+
+## Ví dụ
+
+- [Ví dụ](../examples/hello.py), [chính sách và duyệt](../examples/policy.py), [phiên và bộ nhớ](../examples/session.py), [chạy bền](../examples/durable.py), [OpenRouter](../examples/openrouter.py), [đầu ra có cấu trúc](../examples/structured.py), [nhiều agent](../examples/subagents.py), [skills thật](../examples/skills/search-codebase/SKILL.md) và [cấu hình mẫu](../examples/aisdk.toml).
