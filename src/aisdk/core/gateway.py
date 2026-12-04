@@ -2,9 +2,9 @@
 upstream, where cache marks go, what an answer says about its host, tokens and cost, whether the budget is spent, and a summary of
 the ledger. The server in ``aisdk.gateway`` does the I/O around these.
 
-Two wire formats are changed: Anthropic's Messages (``/v1/messages``, what Claude Code speaks) and OpenAI's Chat Completions
-(``/v1/chat/completions``, what opencode and most tools speak). Others, such as OpenAI's Responses (``/v1/responses``), go through
-unchanged and are only read for their usage.
+Three wire formats are changed: Anthropic's Messages (``/v1/messages``, what Claude Code speaks), OpenAI's Chat Completions
+(``/v1/chat/completions``, what opencode, the DeepSeek harness and most tools speak) and OpenAI's Responses (``/v1/responses``, what
+Codex speaks). Other paths go through unchanged.
 """
 import hashlib
 import json
@@ -16,7 +16,7 @@ from aisdk.contract.gateway import GatewayCacheConfig, GatewayCall, GatewayRoute
 from aisdk.core.cache.capabilities import CacheRules
 
 Wire = Literal["anthropic", "openai", "responses", "other"]
-SESSION_HEADERS = ("x-aisdk-session", "x-session-id", "x-claude-code-session-id")
+SESSION_HEADERS = ("x-aisdk-session", "x-session-id", "x-claude-code-session-id", "session_id", "conversation_id")
 _UNMARKABLE = {"thinking", "redacted_thinking"}
 
 
@@ -49,14 +49,14 @@ def provider_object(route: GatewayRoute, existing: Optional[Mapping[str, Any]] =
 
 
 def session_of(body: Mapping[str, Any], headers: Mapping[str, str]) -> Optional[str]:
-    """A name for the conversation a call belongs to: a session header if the harness sends one, else the request's own user
-    field (Anthropic ``metadata.user_id``, OpenAI ``user``)."""
+    """A name for the conversation a call belongs to: a session header if the harness sends one (Codex sends ``session_id``),
+    else the request's own user field (Anthropic ``metadata.user_id``, OpenAI ``user``), else its ``prompt_cache_key``."""
     lowered = {k.lower(): v for k, v in headers.items()}
     for name in SESSION_HEADERS:
         if lowered.get(name):
             return str(lowered[name])[:200]
     metadata = body.get("metadata")
-    user = (metadata.get("user_id") if isinstance(metadata, Mapping) else None) or body.get("user")
+    user = (metadata.get("user_id") if isinstance(metadata, Mapping) else None) or body.get("user") or body.get("prompt_cache_key")
     return str(user)[:200] if user else None
 
 
@@ -69,9 +69,15 @@ def _text_of(content: Any) -> str:
 
 
 def system_text(body: Mapping[str, Any], wire: Wire) -> str:
-    """The system prompt of a request: Anthropic's ``system``, or OpenAI's system and developer messages."""
+    """The system prompt of a request: Anthropic's ``system``; OpenAI Chat's system and developer messages; for Responses, its
+    ``instructions`` and the system and developer items of its ``input``."""
     if wire == "anthropic":
         return _text_of(body.get("system"))
+    if wire == "responses":
+        items = body.get("input") if isinstance(body.get("input"), list) else []
+        parts = [_text_of(body.get("instructions"))] + [_text_of(i.get("content")) for i in items
+                                                         if isinstance(i, Mapping) and i.get("role") in ("system", "developer")]
+        return "\n".join(part for part in parts if part)
     messages = body.get("messages") or []
     return "\n".join(_text_of(m.get("content")) for m in messages
                      if isinstance(m, Mapping) and m.get("role") in ("system", "developer"))
@@ -185,16 +191,20 @@ def add_missing(body: Mapping[str, Any], extra: Mapping[str, Any]) -> dict:
 
 def rewrite(body: Mapping[str, Any], wire: Wire, route: Optional[GatewayRoute], cache: GatewayCacheConfig, rules: CacheRules,
             session: Optional[str] = None) -> tuple[dict, int]:
-    """The body to send upstream and how many cache marks were added. Only Anthropic and OpenAI Chat bodies change: the route's
-    hosts, the cache key when asked, and marks when the model's family needs them and the request has none."""
-    if wire not in ("anthropic", "openai"):
+    """The body to send upstream and how many cache marks were added. Anthropic, OpenAI Chat and Responses bodies change: the
+    route's hosts and extra fields, and the cache key when asked (a Responses request that names its own key keeps it). Marks are
+    added only to Anthropic and Chat bodies, when the model's family needs them and the request has none: Responses models cache
+    on their own."""
+    if wire not in ("anthropic", "openai", "responses"):
         return dict(body), 0
     out = dict(body)
     if route is not None:
         out["provider"] = provider_object(route, body.get("provider") if isinstance(body.get("provider"), Mapping) else None)
         out = add_missing(out, route.body)
-    if cache.key and session:
+    if cache.key and session and not (wire == "responses" and body.get("prompt_cache_key")):
         out["prompt_cache_key"] = session
+    if wire == "responses":
+        return out, 0
     added = 0
     model = body.get("model")
     if cache.marks == "auto" and isinstance(model, str) and not has_marks(body):
