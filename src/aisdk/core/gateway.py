@@ -251,6 +251,13 @@ class Observed:
             self.cost_usd = float(usage["cost"])
 
 
+def _tier(answer: Mapping[str, object]) -> Optional[str]:
+    """Where a Responses answer was served when it names no host: OpenRouter's Responses API leaves ``provider`` out but says the
+    ``service_tier`` (``flex``, ``default``...), which for OpenAI's models is what the pinned host decides."""
+    tier = answer.get("service_tier")
+    return f"tier:{tier}" if isinstance(tier, str) and tier else None
+
+
 @dataclass
 class AnswerReader:
     """Reads an answer as it passes: line by line for a stream, whole for a body."""
@@ -279,7 +286,7 @@ class AnswerReader:
             return
         if not isinstance(data, dict):
             return
-        self.seen.host = data.get("provider") or self.seen.host
+        self.seen.host = data.get("provider") or _tier(data) or self.seen.host
         self.seen.model = data.get("model") or self.seen.model
         usage = data.get("usage")
         if isinstance(usage, Mapping):
@@ -296,7 +303,7 @@ class AnswerReader:
                 seen.take_anthropic_usage(event["usage"])
             return
         inner = event.get("response") if isinstance(event.get("response"), Mapping) else event  # Responses wraps the answer
-        seen.host = inner.get("provider") or event.get("provider") or seen.host
+        seen.host = inner.get("provider") or event.get("provider") or _tier(inner) or seen.host
         seen.model = inner.get("model") or seen.model
         if isinstance(inner.get("usage"), Mapping):
             seen.take_openai_usage(inner["usage"])

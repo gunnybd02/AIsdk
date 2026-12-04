@@ -66,7 +66,10 @@ class Codex(Harness):
         if effort:
             lines.append(f"model_reasoning_effort = {json.dumps(effort)}")
         lines += ["", "[model_providers.aisdk]", 'name = "AIsdk gateway"', f"base_url = {json.dumps(base_url + '/v1')}",
-                  f"env_key = {json.dumps(KEY_ENV)}", 'wire_api = "responses"']
+                  f"env_key = {json.dumps(KEY_ENV)}", 'wire_api = "responses"',
+                  # the sandbox still holds writes to the workspace; network is let through because the repository's tests start
+                  # servers on 127.0.0.1, and without it pytest hangs (the first smoke run)
+                  "", "[sandbox_workspace_write]", "network_access = true"]
         home.mkdir(parents=True, exist_ok=True)
         (home / "config.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
         return {"CODEX_HOME": str(home), KEY_ENV: cr.PLACEHOLDER}

@@ -63,6 +63,20 @@ def test_a_streamed_answer_s_usage_cost_and_host_come_from_response_completed():
     assert (whole.seen.input_tokens, whole.seen.cache_read_tokens, whole.seen.cost_usd) == (9000, 8192, 0.000123)
 
 
+def test_an_answer_that_names_no_host_is_known_by_its_service_tier():
+    stream = gw.AnswerReader("responses")
+    for event in ({"type": "response.created", "response": {"model": "openai/gpt-6-luna", "service_tier": "flex"}},
+                  {"type": "response.completed", "response": {"model": "openai/gpt-6-luna", "service_tier": "flex", "usage": USAGE}}):
+        stream.line(f"data: {json.dumps(event)}".encode())
+    assert stream.seen.host == "tier:flex"
+    whole = gw.AnswerReader("responses")
+    whole.body(json.dumps({"model": "openai/gpt-6-luna", "service_tier": "default", "usage": USAGE}).encode())
+    assert whole.seen.host == "tier:default"
+    named = gw.AnswerReader("responses")
+    named.body(json.dumps({"provider": "OpenAI", "service_tier": "flex", "usage": USAGE}).encode())
+    assert named.seen.host == "OpenAI", "a named host wins over the tier"
+
+
 def test_a_spent_budget_is_refused_in_the_openai_error_shape():
     status, body = gw.refusal("responses", 1.0, 1.0)
     assert status == 402 and json.loads(body)["error"]["code"] == "budget_exceeded"

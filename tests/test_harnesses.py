@@ -28,6 +28,7 @@ def test_codex_is_pointed_at_the_gateway_s_responses_endpoint_with_a_placeholder
     assert (config["model"], config["model_provider"], config["model_reasoning_effort"]) == ("openai/gpt-6-luna", "aisdk", "low")
     assert (provider["base_url"], provider["wire_api"], provider["env_key"]) == (BASE + "/v1", "responses", hs.KEY_ENV)
     assert config["approval_policy"] == "never" and config["sandbox_mode"] == "workspace-write"
+    assert config["sandbox_workspace_write"] == {"network_access": True}, "the tests start servers on 127.0.0.1"
     assert env == {"CODEX_HOME": str(tmp_path), hs.KEY_ENV: cr.PLACEHOLDER}
     hs.HARNESSES["codex"].prepare(tmp_path / "b", BASE, "m", None)
     assert "model_reasoning_effort" not in tomllib.loads((tmp_path / "b" / "config.toml").read_text())

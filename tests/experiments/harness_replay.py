@@ -74,7 +74,7 @@ def run(commit: str, harness_name: str, model: str, host: str, effort: Optional[
             started = time.monotonic()
             try:
                 done = subprocess.run(harness.command(task, model, ws), cwd=ws, env=env, capture_output=True, text=True,
-                                      timeout=timeout)
+                                      timeout=timeout, stdin=subprocess.DEVNULL)  # Codex otherwise waits to read more input
                 ended, out, err = f"exit {done.returncode}", done.stdout, done.stderr
             except subprocess.TimeoutExpired as late:
                 ended = "timeout"
