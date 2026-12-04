@@ -1,6 +1,7 @@
 """The MCP client, against a real server process (tests/fake_mcp_server.py) over stdio. No network."""
 import asyncio
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -137,13 +138,16 @@ def test_a_server_that_does_not_answer_in_time_is_an_error_not_a_hang():
 
 def test_a_server_that_dies_in_the_middle_of_a_call_turns_the_call_into_an_error():
     async def main():
-        async with McpServer(config()) as server:
+        async with McpServer(config(timeout_s=30.0)) as server:
             with pytest.raises(ToolError, match="exited"):
                 await tool(server, "crash").call({})
-            with pytest.raises(ToolError, match="not running|exited|closed"):
-                await tool(server, "echo").call({"text": "x"})
+            started = time.monotonic()
+            for _ in range(3):  # each later call fails at once, however busy the machine: it is never sent to a dead process
+                with pytest.raises(ToolError, match="exited"):
+                    await tool(server, "echo").call({"text": "x"})
+            return time.monotonic() - started
 
-    run(main())
+    assert run(main()) < 1.0, "a call after the server died does not wait for its timeout"
 
 
 def test_start_failures_are_config_errors_that_say_why():

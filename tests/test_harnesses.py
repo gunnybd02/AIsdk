@@ -85,3 +85,11 @@ def test_a_run_s_numbers_come_from_the_ledger():
         "output_tokens": 160, "cost_usd": 0.003, "unpriced": 1, "hit_rate": 0.72, "hosts": {"OpenAI": 2, "Other": 1},
         "host_changes": 1, "agents": 2}
     assert numbers["failed_calls"] == ["400: Unsupported parameter: store", "402: ?"]
+
+
+def test_the_numbers_count_the_empty_answers_among_the_unpriced():
+    calls = [call(host="OpenAI", input_tokens=100, output_tokens=5, cost_usd=0.001, stream=True, stream_end="complete"),
+             call(host="tier:auto", stream=True, stream_end="complete"),
+             call(host="tier:flex", stream=True, stream_end="harness_closed")]
+    numbers = hr.ledger_numbers(calls)
+    assert (numbers["unpriced"], numbers["empty"], numbers["unfinished"]) == (2, 1, 1), "a cut stream is not an empty answer"

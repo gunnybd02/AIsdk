@@ -206,6 +206,9 @@ class Gateway:
             self.ledger.add(call)
             cost = "?" if call.cost_usd is None else f"${call.cost_usd:.6f}"
             moved = f" HOST CHANGED from {call.previous_host}" if call.host_changed else ""
+            if call.empty_answer:
+                self._say(f"{call.status} {call.model} via {call.host or '?'}: empty answer (no token, no cost){moved}")
+                return
             self._say(f"{call.status} {call.model} via {call.host or '?'}: in {call.input_tokens} (cached {call.cache_read_tokens}) "
                       f"out {call.output_tokens} {cost}{moved}")
 

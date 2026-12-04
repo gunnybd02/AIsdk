@@ -124,6 +124,14 @@ class GatewayCall(Frozen):
         return self.host is not None and self.previous_host is not None and self.host != self.previous_host
 
     @property
+    def empty_answer(self) -> bool:
+        """An answer taken as a success, ended as it should, that carried no token and no cost: in the experiments, a refusal
+        of the flex tier under load sent as an empty stream. Nothing is charged for it. A stream cut short is never one: its
+        usage may simply not have come."""
+        return self.status < 400 and self.refused is None and not self.unfinished and self.input_tokens == 0 \
+            and self.output_tokens == 0 and self.cost_usd is None
+
+    @property
     def unfinished(self) -> bool:
         """A streamed answer that did not reach its closing event: its usage, and so its cost, may be missing."""
         return self.stream_end is not None and self.stream_end != "complete"

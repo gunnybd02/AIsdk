@@ -63,3 +63,11 @@ def test_the_index_and_the_changelog_point_at_the_report():
     assert "](experiments/codex-loi-goi-do-dang.md)" in (REPO / "docs" / "README.md").read_text(encoding="utf-8")
     changelog = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "](docs/experiments/codex-loi-goi-do-dang.md)" in changelog and "`unfinished`" in changelog
+
+
+def test_the_changelog_says_what_followed_the_report():
+    changelog = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
+    entry = changelog.split("## Lời trả lời rỗng, sự kiện cuối có tên, MCP sau khi server chết", 1)[1].split("\n## ", 1)[0]
+    for needle in ("`empty_answer`", "cột `empty`", "`last_event`", "`[DONE]`", "Client MCP", "24/24"):
+        assert needle in entry, needle
+    assert changelog.index("## Lời trả lời rỗng") < changelog.index("## Cách luồng kết thúc"), "the newest entry comes first"
