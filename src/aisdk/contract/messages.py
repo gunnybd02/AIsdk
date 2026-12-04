@@ -3,7 +3,7 @@
 Every contract type derives from ``Frozen``: immutable, and unknown fields are rejected. A message is a role and a
 tuple of parts. Tool results travel in a ``user`` message, as parts, so there are only two roles.
 """
-from typing import Annotated, Any, Literal, Union
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -44,7 +44,24 @@ class ToolResultPart(Frozen):
 Part = Annotated[Union[TextPart, ToolCallPart, ToolResultPart], Field(discriminator="type")]
 
 
-class Message(Frozen):
+class HasParts:
+    """Reads the parts of a message or of a model's answer. Not a model: it adds no field and no schema."""
+
+    if TYPE_CHECKING:
+        content: tuple[Part, ...]
+
+    @property
+    def text(self) -> str:
+        """The text parts joined, in order."""
+        return "".join(p.text for p in self.content if isinstance(p, TextPart))
+
+    @property
+    def tool_calls(self) -> tuple[ToolCallPart, ...]:
+        """The tool calls, in the order the model made them."""
+        return tuple(p for p in self.content if isinstance(p, ToolCallPart))
+
+
+class Message(Frozen, HasParts):
     """One turn of the conversation."""
 
     role: Literal["user", "assistant"]
@@ -61,13 +78,3 @@ class Message(Frozen):
     def assistant(cls, text: str) -> "Message":
         """An assistant message made of one text part."""
         return cls(role="assistant", content=(TextPart(text=text),))
-
-    @property
-    def text(self) -> str:
-        """The text parts joined, in order."""
-        return "".join(p.text for p in self.content if isinstance(p, TextPart))
-
-    @property
-    def tool_calls(self) -> tuple[ToolCallPart, ...]:
-        """The tool calls of this message, in order."""
-        return tuple(p for p in self.content if isinstance(p, ToolCallPart))

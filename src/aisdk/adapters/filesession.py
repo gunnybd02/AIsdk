@@ -9,30 +9,22 @@ from __future__ import annotations  # the class has a method named ``list``, so 
 
 import asyncio
 import json
-import os
-import tempfile
-import threading
 from pathlib import Path
-from typing import Optional, Sequence, Union
+from typing import Optional, Sequence
 
 from pydantic import ValidationError
 
+from aisdk.adapters._files import JsonFolder, first_line
 from aisdk.contract.errors import ConfigError
 from aisdk.contract.memory import Session
 from aisdk.contract.messages import Message
-from aisdk.ports.clock import Clock, SystemClock
 from aisdk.ports.session import SessionConflict, check_session_id
 
 _SUFFIX = ".json"
 
 
-class FileSessionStore:
+class FileSessionStore(JsonFolder):
     """Sessions as ``<dir>/<session id>.json``. The folder is created on the first save."""
-
-    def __init__(self, directory: Union[str, Path], clock: Optional[Clock] = None) -> None:
-        self._dir = Path(directory)
-        self._clock = clock or SystemClock()
-        self._lock = threading.Lock()
 
     def _path(self, session_id: str) -> Path:
         return self._dir / f"{check_session_id(session_id)}{_SUFFIX}"
@@ -47,7 +39,7 @@ class FileSessionStore:
         return await asyncio.to_thread(self._write, path, session_id, tuple(messages), expected_version)
 
     async def list(self) -> list[str]:
-        return await asyncio.to_thread(self._names)
+        return await asyncio.to_thread(self._names, _SUFFIX, check_session_id)
 
     async def delete(self, session_id: str) -> bool:
         path = self._path(session_id)
@@ -64,7 +56,7 @@ class FileSessionStore:
         try:
             return Session.model_validate_json(text)
         except (ValidationError, ValueError) as e:
-            raise ConfigError(f"the session file {path} is not a valid session: {_first_line(e)}") from None
+            raise ConfigError(f"the session file {path} is not a valid session: {first_line(e)}") from None
 
     def _write(self, path: Path, session_id: str, messages: tuple[Message, ...], expected: Optional[int]) -> int:
         with self._lock:
@@ -76,43 +68,5 @@ class FileSessionStore:
             version = (have or 0) + 1
             session = Session(session_id=session_id, version=version, messages=messages,
                               updated_at=self._clock.wall_time())
-            self._dir.mkdir(parents=True, exist_ok=True)
-            handle, temporary = tempfile.mkstemp(dir=self._dir, prefix=".tmp-", suffix=_SUFFIX)
-            try:
-                with os.fdopen(handle, "w", encoding="utf-8") as out:
-                    out.write(json.dumps(json.loads(session.model_dump_json()), ensure_ascii=False, indent=1))
-                    out.flush()
-                    os.fsync(out.fileno())
-                os.replace(temporary, path)
-            except BaseException:
-                try:
-                    os.unlink(temporary)
-                except FileNotFoundError:
-                    pass
-                raise
+            self._replace(path, json.dumps(json.loads(session.model_dump_json()), ensure_ascii=False, indent=1))
             return version
-
-    def _names(self) -> list[str]:
-        if not self._dir.is_dir():
-            return []
-        names = []
-        for entry in self._dir.iterdir():
-            if entry.is_file() and entry.name.endswith(_SUFFIX):
-                name = entry.name[: -len(_SUFFIX)]
-                try:
-                    names.append(check_session_id(name))
-                except ConfigError:
-                    continue  # a file that is not a session of ours (a temporary file, a stray file)
-        return sorted(names)
-
-    def _remove(self, path: Path) -> bool:
-        with self._lock:
-            try:
-                path.unlink()
-                return True
-            except FileNotFoundError:
-                return False
-
-
-def _first_line(error: Exception) -> str:
-    return str(error).strip().splitlines()[0] if str(error).strip() else type(error).__name__

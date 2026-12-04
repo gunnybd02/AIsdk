@@ -3,7 +3,7 @@ from typing import Any, Literal, Optional
 
 from pydantic import Field
 
-from aisdk.contract.messages import Frozen, Message, Part, TextPart, ToolCallPart
+from aisdk.contract.messages import Frozen, HasParts, Message, Part, TextPart
 from aisdk.contract.usage import Usage
 
 StopReason = Literal["end_turn", "tool_use", "max_tokens", "other"]
@@ -43,7 +43,7 @@ class ModelRequest(Frozen):
     """Ask for JSON that fits a schema, where the provider can: ``{"name": ..., "schema": {...}}``. Adapters that cannot ignore it."""
 
 
-class ModelResponse(Frozen):
+class ModelResponse(Frozen, HasParts):
     """What a model answered: text and tool calls in order, why it stopped, and what it used."""
 
     model: str
@@ -54,16 +54,6 @@ class ModelResponse(Frozen):
     extra: dict[str, Any] = Field(default_factory=dict)
     """Data the provider returned that must travel with the answer: it is copied into the assistant message (see
     ``Message.extra``). ``served_by`` names who answered when the provider routes between several."""
-
-    @property
-    def text(self) -> str:
-        """The text parts joined, in order."""
-        return "".join(p.text for p in self.content if isinstance(p, TextPart))
-
-    @property
-    def tool_calls(self) -> tuple[ToolCallPart, ...]:
-        """The tool calls, in the order the model made them."""
-        return tuple(p for p in self.content if isinstance(p, ToolCallPart))
 
 
 class StreamChunk(Frozen):
