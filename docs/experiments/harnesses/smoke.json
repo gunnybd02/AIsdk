@@ -1,0 +1,199 @@
+{
+ "experiment": "smoke runs: each harness on one small commit through the AIsdk gateway",
+ "commit": "e9c3961",
+ "versions": {
+  "claude-code": null,
+  "codex": "0.174.0",
+  "dsh": "0.2.2-rc.5"
+ },
+ "runs": [
+  {
+   "commit": "e9c3961",
+   "subject": "Slice 5 step 2: the loop keeps the extra data of a model answer in the assistant message",
+   "harness": "codex",
+   "wire": "responses",
+   "harness_version": "0.174.0",
+   "model": "openai/gpt-6-luna",
+   "host": "openai/flex",
+   "effort": "low",
+   "ended": "exit 0",
+   "seconds": 92.3,
+   "solved": true,
+   "grade": {
+    "commit_tests_passed": 6,
+    "commit_tests_total": 6,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/loop.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/loop.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 703,
+    "suite_failed": 0
+   },
+   "calls": 6,
+   "prefill_tokens": 90944,
+   "cache_read_tokens": 73548,
+   "cache_write_tokens": 17378,
+   "fresh_tokens": 18,
+   "output_tokens": 480,
+   "cost_usd": 0.001559017,
+   "unpriced": 0,
+   "hit_rate": 0.8087,
+   "hosts": {
+    "tier:flex": 6
+   },
+   "host_changes": 0,
+   "agents": 1,
+   "failed_calls": [],
+   "stdout_tail": "item\":{\"id\":\"item_6\",\"type\":\"command_execution\",\"command\":\"/bin/bash -lc 'python3 -m pytest -q -p no:cacheprovider'\",\"aggregated_output\":\"........................................................................ [ 10%]\\n........................................................................ [ 20%]\\n........................................................................ [ 30%]\\n........................................................................ [ 40%]\\n........................................................................ [ 51%]\\n........................................................................ [ 61%]\\n........................................................................ [ 71%]\\n........................................................................ [ 81%]\\n........................................................................ [ 92%]\\n.......................................................                  [100%]\\n703 passed in 11.87s\\n\",\"exit_code\":0,\"status\":\"completed\"}}\n{\"type\":\"item.completed\",\"item\":{\"id\":\"item_7\",\"type\":\"agent_message\",\"text\":\"Updated [loop.py](/tmp/ccr-e9c3961-dn74ujcv/src/aisdk/core/loop.py:144) to copy each model response’s `extra` data onto the assistant message. It now travels with later requests, sessions, and checkpoints.\\n\\nFull suite passed: **703 passed**.\"}}\n{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":90944,\"cached_input_tokens\":73548,\"cache_write_input_tokens\":17378,\"output_tokens\":480,\"reasoning_output_tokens\":0}}\n",
+   "stderr_tail": "Reading additional input from stdin...\n"
+  },
+  {
+   "commit": "e9c3961",
+   "subject": "Slice 5 step 2: the loop keeps the extra data of a model answer in the assistant message",
+   "harness": "claude-code",
+   "wire": "anthropic",
+   "harness_version": null,
+   "model": "openai/gpt-6-luna",
+   "host": "openai/flex",
+   "effort": "low",
+   "ended": "exit 0",
+   "seconds": 87.8,
+   "solved": true,
+   "grade": {
+    "commit_tests_passed": 6,
+    "commit_tests_total": 6,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/loop.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/loop.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 703,
+    "suite_failed": 0
+   },
+   "calls": 6,
+   "prefill_tokens": 152556,
+   "cache_read_tokens": 123035,
+   "cache_write_tokens": 29503,
+   "fresh_tokens": 18,
+   "output_tokens": 902,
+   "cost_usd": 0.002658657,
+   "unpriced": 0,
+   "hit_rate": 0.8065,
+   "hosts": {
+    "OpenAI": 6
+   },
+   "host_changes": 0,
+   "agents": 1,
+   "failed_calls": [
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922.",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922.",
+    "400: Deferred custom tools are only supported on Anthropic models and on Anthropic-compatible provider endpoints that implement deferral. Other endpoints cannot call tools omitted from tools[]. Received openai/gpt-6-luna-20260922."
+   ],
+   "stdout_tail": "\"foreground\":0,\"unset\":0},\"started_in_background\":0,\"max_depth\":0,\"spawned_by_subagents\":0,\"completed\":0,\"failed\":0,\"killed\":{\"parent\":0,\"user\":0,\"system\":0},\"refused\":{\"depth_limit\":0,\"concurrency_limit\":0,\"budget\":0},\"by_type\":{}},\"safety_stops\":0,\"is_error\":false,\"num_turns\":13,\"subtype\":\"success\",\"api_error_status\":null,\"result\":\"Updated `src/aisdk/core/loop.py` to copy each model response’s `extra` data into the assistant message. The full test suite passes: **703 passed**.\",\"ttft_ms\":10755,\"type\":\"result\",\"duration_ms\":87121,\"uuid\":\"2ced271f-b7c0-4001-96ce-7e77c730a6cf\",\"begun_message_ids\":[\"msg_Hn3ee3Z3GSU2ZmGPwAW0\",\"msg_ZNgohuAUTkxapBx1Y3gC\",\"msg_UaulIEve6atDRjvsfyr2\",\"msg_aXPu7ytK4Elckmbe3Dzy\",\"msg_raLxdXoIgEHbHlkPkxJI\",\"msg_rzrPmyw7NSoArvyxYqyG\"],\"ttft_stream_ms\":9539,\"time_to_request_ms\":825,\"first_content_frame_ms\":9540,\"time_to_request_from_spawn_ms\":1738767,\"warm_spare_claimed\":false,\"flag_fetch_kick\":\"started_after_init_empty\",\"time_origin_ms\":1796376409261.0713,\"queued_turn_count\":0,\"result_index\":0,\"model_usage_since_last_result\":{\"openai/gpt-6-luna\":{\"inputTokens\":18,\"outputTokens\":902,\"cacheReadInputTokens\":123035,\"cacheCreationInputTokens\":29503,\"webSearchRequests\":0,\"costUSD\":0.190234,\"contextWindow\":1000000,\"maxOutputTokens\":32000,\"thinkingTokens\":261,\"cacheCreationEphemeral5mInputTokens\":0,\"cacheCreationEphemeral1hInputTokens\":0,\"canonicalModel\":\"openai/gpt-6-luna\",\"provider\":\"firstParty\",\"costBasis\":\"unknown\"}},\"written_at\":\"2026-12-04T09:28:16.947Z\"}\n",
+   "stderr_tail": "[claude-code:unrecognized_model] {\"model\":\"openai/gpt-6-luna\",\"query_source\":\"sdk\"}\n"
+  },
+  {
+   "commit": "e9c3961",
+   "subject": "Slice 5 step 2: the loop keeps the extra data of a model answer in the assistant message",
+   "harness": "dsh",
+   "wire": "openai",
+   "harness_version": "0.2.2-rc.5",
+   "model": "deepseek/deepseek-v4.1-flash-1017",
+   "host": "deepinfra/fp8",
+   "effort": null,
+   "ended": "exit 0",
+   "seconds": 45.8,
+   "solved": true,
+   "grade": {
+    "commit_tests_passed": 6,
+    "commit_tests_total": 6,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/loop.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/loop.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 703,
+    "suite_failed": 0
+   },
+   "calls": 11,
+   "prefill_tokens": 180809,
+   "cache_read_tokens": 161408,
+   "cache_write_tokens": 0,
+   "fresh_tokens": 19401,
+   "output_tokens": 2187,
+   "cost_usd": 0.002988627,
+   "unpriced": 0,
+   "hit_rate": 0.8927,
+   "hosts": {
+    "DeepInfra": 11
+   },
+   "host_changes": 0,
+   "agents": 2,
+   "failed_calls": [],
+   "stdout_tail": "\":119,\"outputTokens\":151,\"totalTokens\":25998,\"cacheReadTokens\":25728}}\n{\"type\":\"status\",\"phase\":\"step_start\",\"turn\":1,\"step\":10}\n{\"type\":\"text\",\"text\":\"Implemented the slice-5 behavior with one change in `src/aisdk/core/loop.py`:\\n\\n- When a model answer becomes an assistant message, `ModelResponse.extra` is now copied into `Message.extra` with `dict(...)`, so it is preserved without sharing the response’s dictionary.\\n- This applies both to final text answers and tool-call answers, and naturally flows through sessions, durable checkpoints, and subsequent model requests.\\n\\nVerification: `python3 -m pytest -q -p no:cacheprovider` → **703 passed**.\"}\n{\"type\":\"status\",\"phase\":\"step_end\",\"turn\":1,\"step\":10,\"usage\":{\"inputTokens\":210,\"outputTokens\":118,\"totalTokens\":26312,\"cacheReadTokens\":25984}}\n{\"type\":\"status\",\"phase\":\"turn_end\",\"turn\":1,\"reason\":{\"kind\":\"completed\"}}\n{\"type\":\"final\",\"sessionId\":\"session-85b34930-5282-4ddd-8495-0956ef27b5d3\",\"reason\":{\"kind\":\"completed\"},\"text\":\"Implemented the slice-5 behavior with one change in `src/aisdk/core/loop.py`:\\n\\n- When a model answer becomes an assistant message, `ModelResponse.extra` is now copied into `Message.extra` with `dict(...)`, so it is preserved without sharing the response’s dictionary.\\n- This applies both to final text answers and tool-call answers, and naturally flows through sessions, durable checkpoints, and subsequent model requests.\\n\\nVerification: `python3 -m pytest -q -p no:cacheprovider` → **703 passed**.\"}\n",
+   "stderr_tail": ""
+  },
+  {
+   "commit": "e9c3961",
+   "subject": "Slice 5 step 2: the loop keeps the extra data of a model answer in the assistant message",
+   "harness": "claude-code",
+   "wire": "anthropic",
+   "harness_version": null,
+   "model": "deepseek/deepseek-v4.1-flash-1017",
+   "host": "deepinfra/fp8",
+   "effort": null,
+   "ended": "exit 0",
+   "seconds": 36.5,
+   "solved": true,
+   "grade": {
+    "commit_tests_passed": 6,
+    "commit_tests_total": 6,
+    "regressions": [],
+    "tests_touched": [],
+    "changed": [
+     "src/aisdk/core/loop.py"
+    ],
+    "expected_src": [
+     "src/aisdk/core/loop.py"
+    ],
+    "src_recall": 1.0,
+    "src_precision": 1.0,
+    "suite_passed": 703,
+    "suite_failed": 0
+   },
+   "calls": 6,
+   "prefill_tokens": 114758,
+   "cache_read_tokens": 92672,
+   "cache_write_tokens": 0,
+   "fresh_tokens": 22086,
+   "output_tokens": 1228,
+   "cost_usd": 0.002769937,
+   "unpriced": 0,
+   "hit_rate": 0.8075,
+   "hosts": {
+    "DeepInfra": 6
+   },
+   "host_changes": 0,
+   "agents": 1,
+   "failed_calls": [],
+   "stdout_tail": "/aisdk/core/loop.py`, when the loop builds the assistant `Message` from a `ModelResponse`, it now copies `response.extra` into the message's `extra` field via `dict(response.extra)`. That single change propagates the provider data through the conversation, sessions, durable checkpoints, and the next model request, while remaining an independent copy. Messages from responses without extra still get an empty dict, leaving existing behavior unchanged.\",\"ttft_ms\":1293,\"type\":\"result\",\"duration_ms\":35840,\"uuid\":\"3868809c-eead-497c-926f-be779cce4348\",\"begun_message_ids\":[\"msg_qc3k2x09KTY9dRFvOS85\",\"msg_kCbCHZGLSvuV7UeRhBqD\",\"msg_zDJiIA9UAHoU04L9FfEO\",\"msg_gTLpulagBVImHd9ziwfH\",\"msg_1dkto9dFDcwJrARPU9QE\",\"msg_t7gN5h2mvxMZDYVnt7oK\"],\"ttft_stream_ms\":1086,\"time_to_request_ms\":279,\"first_content_frame_ms\":1087,\"time_to_request_from_spawn_ms\":1738684,\"warm_spare_claimed\":false,\"flag_fetch_kick\":\"started_after_init_empty\",\"time_origin_ms\":1796376409123.2434,\"queued_turn_count\":0,\"result_index\":0,\"model_usage_since_last_result\":{\"deepseek/deepseek-v4.1-flash-1017\":{\"inputTokens\":22086,\"outputTokens\":1228,\"cacheReadInputTokens\":92672,\"cacheCreationInputTokens\":0,\"webSearchRequests\":0,\"costUSD\":0.1314384,\"contextWindow\":1000000,\"maxOutputTokens\":32000,\"thinkingTokens\":354,\"cacheCreationEphemeral5mInputTokens\":0,\"cacheCreationEphemeral1hInputTokens\":0,\"canonicalModel\":\"deepseek/deepseek-v4.1-flash-1017\",\"provider\":\"firstParty\",\"costBasis\":\"unknown\"}},\"written_at\":\"2026-12-04T09:27:25.559Z\"}\n",
+   "stderr_tail": "[claude-code:unrecognized_model] {\"model\":\"deepseek/deepseek-v4.1-flash-1017\",\"query_source\":\"sdk\"}\n"
+  }
+ ]
+}

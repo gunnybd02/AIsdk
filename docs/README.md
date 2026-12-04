@@ -16,6 +16,7 @@ Mục lục các tài liệu của AIsdk. ADR và báo cáo thí nghiệm không
 - [ADR 0009: gateway cho mọi harness](adr/0009-gateway.md): vì sao ghim host quan trọng hơn cache, chỗ của từng phần, route có thứ tự, dấu cache tự thêm, sổ và trần 402, kết quả chạy thật với Claude Code.
 - [ADR 0010: đầu ra có cấu trúc theo schema, tự kiểm và sửa](adr/0010-dau-ra-co-cau-truc.md): ba chế độ, vòng sửa, tập con JSON Schema, kết quả 24/24 trên DeepSeek và Claude, luật ẩn được sửa sau một lần.
 - [ADR 0011: nhiều agent, subagent dùng chung với Claude Code, cache không nổ bill](adr/0011-nhieu-agent.md): công cụ `delegate`, tiền của con trong trần của cha, khoá cache theo con, đọc `.claude/agents`, sổ theo agent, số đo và sáu khuyến nghị.
+- [ADR 0012: AIsdk là lớp giữa harness và nhà cung cấp](adr/0012-lop-giua-harness-provider.md): ba kiểu API, gateway làm gì thay harness, số đo từ sổ của gateway, cách thêm một harness mới.
 
 ## Thí nghiệm có số đo
 
@@ -24,6 +25,7 @@ Mục lục các tài liệu của AIsdk. ADR và báo cáo thí nghiệm không
 - [Thí nghiệm proxy: ghim host và khoá cache](experiments/deepseek-cache-proxy.md): ghim một host thì hết mất cache và rẻ hơn 44,9% (chỉ 11,8% nhờ cache, phần lớn còn lại nhờ đơn giá host); khoá cache một mình gần như không giúp; lượt đầu lạnh do system prompt của Claude Code đổi theo thư mục.
 - [Đo GPT-6 Luna (host flex)](experiments/gpt6-luna.md): 24/24 commit đạt, rẻ hơn DeepSeek không ghim khoảng 45% nhưng chậm khoảng 2,1 lần; effort `low` là đủ; chỉ tên tệp cần sửa thì rẻ hơn 24%; làm phụ tá cho Claude Haiku rẻ hơn 12–29% nhưng chậm gấp khoảng 4 lần (tệp subagent phải ghi tên model đầy đủ).
 - [Gộp lượt: nhắc model gọi một lần những gì đã biết](experiments/gop-luot.md): ít lượt hơn khoảng 18% và rẻ hơn khoảng 7,5% (cỡ bằng dao động giữa hai lần chạy), không nhanh hơn, không làm sai thêm; 32/32 lần đạt.
+- [Mỗi model qua harness của nhà sản xuất nó, đều đi qua AIsdk](experiments/harness-qua-aisdk.md): Luna qua Codex rẻ hơn 58% và nhanh hơn 39% so với qua Claude Code; DeepSeek qua dsh và qua Claude Code gần như ngang; 44/44 đạt khi gạt ra hai lỗi của khung đo.
 - [Giao commit refactor cho GPT-6 Luna và DeepSeek](experiments/refactor-luna.md): chỉ cần đề bài và test; Luna đạt 3/3 ở mức đó, rẻ hơn DeepSeek khoảng 14% nhưng chậm hơn 1,5 lần; dán cả cách làm của commit gốc làm việc rộng ra và đắt hơn; chặn công cụ Skill khi chạy Luna trong Claude Code.
 
 ## Phân tích

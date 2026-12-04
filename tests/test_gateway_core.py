@@ -62,7 +62,7 @@ def test_the_cache_key_is_sent_only_when_asked_and_known():
 def test_no_route_and_no_marks_means_the_body_is_unchanged_and_other_wires_are_never_changed():
     plain = {**ANTHROPIC, "model": "openai/gpt-5"}
     assert gw.rewrite(plain, "anthropic", None, AUTO, RULES) == (plain, 0)
-    assert gw.rewrite({**OPENAI, "input": "x"}, "responses", DEEPSEEK, AUTO, RULES) == ({**OPENAI, "input": "x"}, 0)
+    assert gw.rewrite({**OPENAI, "input": "x"}, "responses", None, AUTO, RULES) == ({**OPENAI, "input": "x"}, 0)
     assert gw.rewrite(ANTHROPIC, "other", DEEPSEEK, AUTO, RULES) == (ANTHROPIC, 0)
 
 

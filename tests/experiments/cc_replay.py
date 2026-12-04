@@ -62,7 +62,7 @@ MAX_TURNS = 80
 TIMEOUT_S = 25 * 60
 ALLOWED_TOOLS = ("Read", "Edit", "Write", "Glob", "Grep", "Bash(python3 -m pytest:*)", "Bash(python -m pytest:*)", "Bash(ls:*)",
                  "Bash(git diff:*)", "Bash(git status:*)")
-DENIED_TOOLS = ("WebFetch", "WebSearch", "Task")
+DENIED_TOOLS = ("WebFetch", "WebSearch", "Task", "Skill")  # Skill: its built-in skills made Luna stop to ask for them
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 LOOK_TOOLS = {"Read", "Grep", "Glob", "LS", "Bash"}
 SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH", re.I)
@@ -136,10 +136,16 @@ def workspace(commit: str, dest: Optional[Path] = None) -> Path:
         else:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(content)
+    snapshot(dest, f"before {commit}")
+    return dest
+
+
+def snapshot(dest: Path, message: str) -> None:
+    """Make ``dest`` a repository whose one commit holds all of it: the workspace and the oracle's tree are alike, so a test
+    that needs a repository runs (or is skipped) in both."""
     _vcs("init", "-q", cwd=dest)
     _vcs("add", "-A", cwd=dest)
-    _vcs("-c", "user.name=replay", "-c", "user.email=replay@example.invalid", "commit", "-q", "-m", f"before {commit}", cwd=dest)
-    return dest
+    _vcs("-c", "user.name=replay", "-c", "user.email=replay@example.invalid", "commit", "-q", "-m", message, cwd=dest)
 
 
 # ---------------------------------------------------------------- running the tests
@@ -215,10 +221,16 @@ def run_tests(root: Path, paths: Iterable[str] = (), timeout: int = 900) -> Test
 # ---------------------------------------------------------------- running Claude Code
 
 
+GIT_CONFIG_GROUP = re.compile(r"^GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+)$")
+
+
 def child_env(base: Mapping[str, str], **extra: str) -> dict[str, str]:
-    """``base`` without any variable whose name looks like a secret, and without Claude Code's own settings."""
+    """``base`` without any variable whose name looks like a secret, and without Claude Code's own settings. The version control
+    settings taken from the environment (``GIT_CONFIG_COUNT`` with its ``GIT_CONFIG_KEY_n`` and ``GIT_CONFIG_VALUE_n``) leave as a
+    group: the keys look like secrets by name, and a count left without its keys breaks every command of the tool."""
     env = {k: v for k, v in base.items()
-           if not SECRET_NAME.search(k) and not k.startswith(("CLAUDE", "ANTHROPIC", "AISDK_LIVE", "OPENROUTER"))}
+           if not SECRET_NAME.search(k) and not k.startswith(("CLAUDE", "ANTHROPIC", "AISDK_LIVE", "OPENROUTER"))
+           and not GIT_CONFIG_GROUP.match(k)}
     env.update(extra)
     return env
 
@@ -542,6 +554,7 @@ def oracle(commit: str) -> int:
     with tempfile.TemporaryDirectory(prefix="ccr-oracle-") as tmp:
         root = Path(tmp)
         export_tree(commit, root)
+        snapshot(root, f"at {commit}")
         run = run_tests(root, test_files(commit))
         mine = run.of(test_files(commit))
         if not any(v == "passed" for v in mine.values()) or any(v not in ("passed", "skipped") for v in mine.values()):

@@ -1,5 +1,6 @@
 """The Claude Code replay harness, offline: workspaces, the stream-json reader, the grader, the child environment, the key usage."""
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -203,7 +204,7 @@ def test_the_command_runs_deepseek_with_edits_accepted_and_a_narrow_shell_and_no
     allowed = cmd[cmd.index("--allowedTools") + 1].split(",")
     assert [a for a in allowed if a.startswith("Bash")] == ["Bash(python3 -m pytest:*)", "Bash(python -m pytest:*)", "Bash(ls:*)",
                                                             "Bash(git diff:*)", "Bash(git status:*)"]
-    assert set(cmd[cmd.index("--disallowedTools") + 1].split(",")) == {"WebFetch", "WebSearch", "Task"}
+    assert set(cmd[cmd.index("--disallowedTools") + 1].split(",")) == {"WebFetch", "WebSearch", "Task", "Skill"}
 
 
 def test_key_usage_is_read_from_the_usage_field_and_secrets_are_scrubbed():
@@ -386,3 +387,17 @@ def test_the_refactor_experiment_runs_two_models_at_three_levels_on_three_commit
     assert rr.MODELS["luna"] == ("openai/gpt-6-luna", "openai/flex", "low") and rr.MODELS["deepseek"][1] == cr.PIN_HOST
     assert rr.LEVELS == {"task": (False, False), "files": (True, False), "how": (True, True)}
     assert round(rr.BUDGET_EACH * len(rr.SEQUENCES), 6) <= 1.2 and rr.OUT == cr.REPO / "docs" / "experiments" / "refactor"
+
+
+def test_version_control_settings_from_the_environment_leave_as_a_group(tmp_path):
+    base = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(tmp_path), "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "http.proxy", "GIT_CONFIG_VALUE_0": "http://proxy.invalid:1", "GIT_CONFIG_PARAMETERS": "'a.b'='c'"}
+    env = cr.child_env(base)
+    assert not any(k.startswith(("GIT_CONFIG_COUNT", "GIT_CONFIG_KEY", "GIT_CONFIG_VALUE")) for k in env)
+    assert env["GIT_CONFIG_PARAMETERS"] == "'a.b'='c'" and env["PATH"] == base["PATH"]
+    tool = shutil.which("git")
+    if tool:
+        broken = subprocess.run([tool, "init", "-q", str(tmp_path / "a")], env={**env, "GIT_CONFIG_COUNT": "1"}, capture_output=True)
+        assert broken.returncode != 0, "a count without its keys breaks the tool: the reason for the rule"
+        clean = {k: v for k, v in env.items() if k != "GIT_CONFIG_PARAMETERS"}
+        assert subprocess.run([tool, "init", "-q", str(tmp_path / "b")], env=clean, capture_output=True).returncode == 0
