@@ -7,6 +7,7 @@ from typing import Any, Literal, Optional
 from pydantic import Field, field_validator, model_validator
 
 from aisdk.contract.messages import Frozen
+from aisdk.contract.observe import ObserveOutput
 
 LOOPBACK_NAMES = ("localhost",)
 
@@ -63,6 +64,8 @@ class GatewayConfig(Frozen):
     timeout_s: float = Field(default=600.0, gt=0)
     routes: tuple[GatewayRoute, ...] = ()
     cache: GatewayCacheConfig = GatewayCacheConfig()
+    observe: bool = False  # observe = 1 (or true) writes an observation record for each model call, as observe_output says
+    observe_output: ObserveOutput = ObserveOutput()
 
     @field_validator("upstream")
     @classmethod
@@ -127,6 +130,8 @@ class GatewayCall(Frozen):
     # the harness hung up first (harness_closed), or reading from the upstream failed (upstream_error); None when not streamed
     stream_end: Optional[Literal["complete", "upstream_closed", "harness_closed", "upstream_error"]] = None
     last_event: Optional[str] = None  # the type of the last event a streamed answer carried (only its name, never its content)
+    answer_id: Optional[str] = None  # the id the upstream gave its answer
+    tool_calls: tuple[str, ...] = ()  # the names of the tools the model asked for, in order (never their arguments)
 
     @property
     def host_changed(self) -> bool:

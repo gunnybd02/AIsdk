@@ -64,6 +64,8 @@
    "ModelResponded",
    "ModelResponse",
    "MultiAgentConfig",
+   "ObserveOutput",
+   "ObserveRecord",
    "OutputAccepted",
    "OutputConfig",
    "OutputRejected",
@@ -318,9 +320,10 @@
    "required": []
   },
   "GatewayCall": {
-   "hash": "fcc464ed3c71f081",
+   "hash": "457021627de5dc1d",
    "properties": [
     "agent",
+    "answer_id",
     "cache_read_tokens",
     "cache_write_tokens",
     "cost_usd",
@@ -342,6 +345,7 @@
     "stream",
     "stream_end",
     "system_hash",
+    "tool_calls",
     "ts",
     "ttfb_s",
     "wire"
@@ -354,7 +358,7 @@
    ]
   },
   "GatewayConfig": {
-   "hash": "90940174b3cfe6e9",
+   "hash": "91cbc2fbc79316f0",
    "properties": [
     "allow_remote",
     "cache",
@@ -362,6 +366,8 @@
     "ledger",
     "listen",
     "max_usd",
+    "observe",
+    "observe_output",
     "routes",
     "timeout_s",
     "upstream"
@@ -551,6 +557,27 @@
     "tool_name"
    ],
    "required": []
+  },
+  "ObserveOutput": {
+   "hash": "8e0c7790aa09fbdd",
+   "properties": [
+    "preset",
+    "records",
+    "sink",
+    "tags"
+   ],
+   "required": []
+  },
+  "ObserveRecord": {
+   "hash": "024cc8ea8eec1f15",
+   "properties": [
+    "fields",
+    "source"
+   ],
+   "required": [
+    "fields",
+    "source"
+   ]
   },
   "OutputAccepted": {
    "hash": "dbc269979bfccb91",

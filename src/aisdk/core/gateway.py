@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable, Literal, Mapping, Optional
 
 from aisdk.contract.gateway import GatewayCacheConfig, GatewayCall, GatewayRoute
+from aisdk.core import observe
 from aisdk.core.cache.capabilities import CacheRules
 
 Wire = Literal["anthropic", "openai", "responses", "other"]
@@ -232,6 +233,14 @@ class Observed:
     cache_write_tokens: int = 0
     output_tokens: int = 0
     cost_usd: Optional[float] = None
+    answer_id: Optional[str] = field(default=None, compare=False)  # not usage: left out when two readings are compared
+    tools: dict[str, str] = field(default_factory=dict, compare=False)  # call id -> a tool the model asked for, in order
+
+    def take_marks(self, wire: str, data: Mapping[str, object]) -> None:
+        """The answer's id and the tools it asks for, from a whole answer or one event (``core.observe.marks``)."""
+        ident, tools = observe.marks(wire, data)
+        self.answer_id = self.answer_id or ident
+        self.tools.update((key, name) for key, name in tools if key not in self.tools)
 
     def take_anthropic_usage(self, usage: Mapping[str, Any]) -> None:
         fresh = int(usage.get("input_tokens") or 0)
@@ -310,12 +319,14 @@ class AnswerReader:
             return
         self.seen.host = data.get("provider") or _tier(data) or self.seen.host
         self.seen.model = data.get("model") or self.seen.model
+        self.seen.take_marks(self.wire, data)
         usage = data.get("usage")
         if isinstance(usage, Mapping):
             (self.seen.take_anthropic_usage if self.wire == "anthropic" else self.seen.take_openai_usage)(usage)
 
     def _event(self, event: dict) -> None:
         seen = self.seen
+        seen.take_marks(self.wire, event)
         if self.wire == "anthropic":
             if event.get("type") == "message_start":
                 message = event.get("message") or {}

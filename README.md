@@ -249,6 +249,10 @@ DeepSeek Harness (`dsh`, kiểu OpenAI Chat) qua gateway, trong `~/.dsh/profiles
     model: deepseek/deepseek-v4.1-flash-1017
 ```
 
+Bản ghi quan sát: `observe = 1` cho gateway ghi thêm, với mỗi lời gọi model, các bản ghi theo dạng khai trong cấu hình (preset
+`aisdlc` khớp các bảng của AISDLC), để harness hay công cụ quy trình tự lưu. Xem [docs/observe.md](docs/observe.md) và
+[examples/observe-aisdlc.toml](examples/observe-aisdlc.toml).
+
 MCP thật và skills thật cho một agent chỉ đọc mã (cấu hình dùng được ngay, chạy từ gốc repo):
 
 ```toml

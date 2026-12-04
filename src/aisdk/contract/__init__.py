@@ -20,6 +20,7 @@ from aisdk.contract.events import (
 )
 from aisdk.contract.durable import PendingApproval, RunCheckpoint, RunStatus
 from aisdk.contract.gateway import GatewayCacheConfig, GatewayCall, GatewayConfig, GatewayRoute
+from aisdk.contract.observe import ObserveOutput, ObserveRecord
 from aisdk.contract.output import OutputConfig
 from aisdk.contract.subagents import MultiAgentConfig, SubagentConfig
 from aisdk.contract.memory import MemoryItem, Session
@@ -36,7 +37,7 @@ __all__ = [
     "McpServerConfig", "PolicyConfig", "PolicyRule", "ToolSearchConfig", "ContextConfig", "InstructionsConfig",
     "MemoryConfig", "SessionConfig", "ContextCompacted", "MemoryRecalled", "SessionLoaded", "MemoryItem", "Session",
     "DurableConfig", "PendingApproval", "RunCheckpoint", "RunStatus", "RunPaused", "RunResumed", "ResultStop",
-    "AnswerTruncated", "ServedByChanged", "GatewayCacheConfig", "GatewayCall", "GatewayConfig", "GatewayRoute",
+    "AnswerTruncated", "ServedByChanged", "GatewayCacheConfig", "GatewayCall", "GatewayConfig", "GatewayRoute", "ObserveOutput", "ObserveRecord",
     "OutputConfig", "OutputAccepted", "OutputRejected", "MultiAgentConfig", "SubagentConfig", "SubagentStarted",
     "SubagentFinished",
 ]

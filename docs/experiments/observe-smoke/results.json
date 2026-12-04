@@ -1,0 +1,203 @@
+{
+ "check": "the gateway's observation records (aisdlc preset) against its ledger, one task per harness",
+ "task": "Create a file hello.py whose main() prints 'hello, observe', run it with python to check it, then list the folder. Keep it short.",
+ "runs": [
+  {
+   "harness": "codex",
+   "harness_version": "0.174.0",
+   "model": "openai/gpt-6-luna",
+   "host": "openai/flex",
+   "ended": "exit 0",
+   "seconds": 22.4,
+   "made_hello": true,
+   "ledger": {
+    "calls": 2,
+    "answered": 2,
+    "input_tokens": 20612,
+    "output_tokens": 132,
+    "cache_read_tokens": 10235,
+    "cache_write_tokens": 10371,
+    "cost_usd": 0.000725336,
+    "tool_calls": [
+     "exec"
+    ],
+    "empty": 0
+   },
+   "records": {
+    "pl_usage": 7,
+    "pl_spans": 2,
+    "act_tool_calls": 1
+   },
+   "usage_rows_by_type": {
+    "input": 2,
+    "output": 2,
+    "cache_write": 2,
+    "cache_read": 1
+   },
+   "usage_tokens": {
+    "input": 6,
+    "output": 132,
+    "cache_write": 10371,
+    "cache_read": 10235
+   },
+   "span_cost_usd": 0.000725336,
+   "record_tools": [
+    "exec"
+   ],
+   "sids": [
+    "smoke-codex"
+   ],
+   "plans": [
+    "255"
+   ],
+   "services": [
+    "codex"
+   ],
+   "samples": {
+    "pl_usage": {
+     "table": "pl_usage",
+     "sid": "smoke-codex",
+     "message_id": "gen-1796400273-68HIIlCwpJRYpgSe0CLh",
+     "token_type": "input",
+     "tokens": 3,
+     "model": "openai/gpt-6-luna",
+     "file": "aisdk-gateway",
+     "turn": null,
+     "at": 1796400272804
+    },
+    "pl_spans": {
+     "table": "pl_spans",
+     "uid": "e767c8121a89dcd0edd8cba8d021d10d",
+     "sid": "smoke-codex",
+     "turn": null,
+     "parent": null,
+     "kind": "llm",
+     "status": "ok",
+     "name": "openai/gpt-6-luna",
+     "ms": 10863,
+     "done": 1,
+     "at": 1796400272804,
+     "attrs": {
+      "model": "openai/gpt-6-luna",
+      "message": "gen-1796400273-68HIIlCwpJRYpgSe0CLh",
+      "host": "tier:flex",
+      "cost_usd": 0.000659674125,
+      "harness_session": "321a686437a0",
+      "agent": "You are Codex, an agent based on GPT-6. You and the user sh…",
+      "stream_end": "complete",
+      "plan": "255"
+     }
+    },
+    "act_tool_calls": {
+     "table": "act_tool_calls",
+     "sid": "smoke-codex",
+     "agent": "You are Codex, an agent based on GPT-6. You and the user sh…",
+     "tool": "exec",
+     "service": "codex",
+     "plan_id": "255",
+     "uid": "b1b56b2706989bdf14dcc36e01b861a5",
+     "at": 1796400272804
+    }
+   }
+  },
+  {
+   "harness": "dsh",
+   "harness_version": "0.2.2-rc.5",
+   "model": "deepseek/deepseek-v4.1-flash-1017",
+   "host": "deepinfra/fp8",
+   "ended": "exit 0",
+   "seconds": 23.5,
+   "made_hello": true,
+   "ledger": {
+    "calls": 4,
+    "answered": 4,
+    "input_tokens": 18176,
+    "output_tokens": 266,
+    "cache_read_tokens": 11776,
+    "cache_write_tokens": 0,
+    "cost_usd": 0.000732625,
+    "tool_calls": [
+     "write",
+     "bash"
+    ],
+    "empty": 0
+   },
+   "records": {
+    "pl_usage": 10,
+    "pl_spans": 4,
+    "act_tool_calls": 2
+   },
+   "usage_rows_by_type": {
+    "input": 4,
+    "output": 4,
+    "cache_read": 2
+   },
+   "usage_tokens": {
+    "input": 6400,
+    "output": 266,
+    "cache_write": 0,
+    "cache_read": 11776
+   },
+   "span_cost_usd": 0.000732625,
+   "record_tools": [
+    "write",
+    "bash"
+   ],
+   "sids": [
+    "smoke-dsh"
+   ],
+   "plans": [
+    "255"
+   ],
+   "services": [
+    "dsh"
+   ],
+   "samples": {
+    "pl_usage": {
+     "table": "pl_usage",
+     "sid": "smoke-dsh",
+     "message_id": "gen-1796400315-8ZrvmtSVvHHArlyNbbHR",
+     "token_type": "input",
+     "tokens": 190,
+     "model": "deepseek/deepseek-v4.1-flash-1017",
+     "file": "aisdk-gateway",
+     "turn": null,
+     "at": 1796400314871
+    },
+    "pl_spans": {
+     "table": "pl_spans",
+     "uid": "e6cd70dd283deb47ab413e18eadaf371",
+     "sid": "smoke-dsh",
+     "turn": null,
+     "parent": null,
+     "kind": "llm",
+     "status": "ok",
+     "name": "deepseek/deepseek-v4.1-flash-1017",
+     "ms": 858,
+     "done": 1,
+     "at": 1796400314871,
+     "attrs": {
+      "model": "deepseek/deepseek-v4.1-flash-1017",
+      "message": "gen-1796400315-8ZrvmtSVvHHArlyNbbHR",
+      "host": "DeepInfra",
+      "cost_usd": 2.076228e-05,
+      "harness_session": null,
+      "agent": "Create a concise title for an AI coding-assistant session f…",
+      "stream_end": "complete",
+      "plan": "255"
+     }
+    },
+    "act_tool_calls": {
+     "table": "act_tool_calls",
+     "sid": "smoke-dsh",
+     "agent": "You are an AI agent powered by DeepSeek Harness.",
+     "tool": "write",
+     "service": "dsh",
+     "plan_id": "255",
+     "uid": "52723d983d1c288824e89e921fb0470b",
+     "at": 1796400314869
+    }
+   }
+  }
+ ]
+}
