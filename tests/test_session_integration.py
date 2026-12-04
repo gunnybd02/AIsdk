@@ -1,4 +1,4 @@
-"""Slice 3 end to end: sessions, compaction, memory, rules and skills built from a configuration, and from the CLI."""
+"""Sessions and memory end to end: sessions, compaction, memory, rules and skills built from a configuration, and from the CLI."""
 import asyncio
 import json
 import textwrap
@@ -13,7 +13,6 @@ from aisdk.config_loader import build_agent, config_from_dict
 from aisdk.contract import Message, ToolCallPart, ToolResultPart
 from aisdk.contract.errors import ConfigError
 from aisdk.contract.events import ContextCompacted, MemoryRecalled, SessionLoaded
-from aisdk.core.agent import Agent
 from aisdk.core.cancel import CancelToken
 from aisdk.core.session import INTERRUPTED
 from aisdk.ports.session import SessionConflict

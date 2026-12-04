@@ -17,7 +17,6 @@ off for a child called once, where writing the cache would only cost more.
 """
 import asyncio
 import json
-import time
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Optional, Sequence
@@ -29,50 +28,21 @@ from aisdk.contract.model import ToolSpec
 from aisdk.contract.output import OutputConfig
 from aisdk.contract.subagents import MultiAgentConfig, SubagentConfig
 from aisdk.contract.usage import Usage
+from aisdk.core.agent import Agent
 from aisdk.core.cache import CacheMiddleware
+from aisdk.core.delegation import CALL_ID, PURSE, Purse
 from aisdk.core.output import OutputSpec
 from aisdk.core.pipeline import Middleware, emit
+from aisdk.ports.clock import Clock, SystemClock
 from aisdk.ports.tools import Tool
 
+__all__ = ["CALL_ID", "DEPTH", "PURSE", "DelegateTool", "Purse", "Subagent", "build_children", "cache_key_of"]
+
 DEPTH: ContextVar[int] = ContextVar("aisdk_subagent_depth", default=0)
-CALL_ID: ContextVar[str] = ContextVar("aisdk_tool_call_id", default="")
 
 
 def cache_key_of(name: str) -> str:
     return f"subagent:{name}"
-
-
-@dataclass
-class Purse:
-    """What the run may still spend on children, set by the runner for each batch of tool calls. ``spent`` is the run's known
-    cost so far; ``held`` is what running children hold; ``slots`` limits how many run at once."""
-
-    max_usd: Optional[float] = None
-    spent: float = 0.0
-    held: float = 0.0
-    slots: Optional[asyncio.Semaphore] = None
-    waiting: int = 0  # child calls of this batch that have not taken their share yet
-
-    def hold(self, wanted: Optional[float]) -> Optional[float]:
-        """The cap of a child call: its share of what is left (split with the calls still waiting), and no more than it wants.
-        ``ToolError`` when nothing is left."""
-        if self.max_usd is None:
-            return wanted
-        left = self.max_usd - self.spent - self.held
-        if left <= 0:
-            raise ToolError(f"not run: the budget of ${self.max_usd:.4f} is spent")
-        share = left / max(1, self.waiting)
-        cap = share if wanted is None else min(wanted, share)
-        self.held += cap
-        return cap
-
-    def settle(self, held: Optional[float], used: float) -> None:
-        if self.max_usd is not None and held is not None:
-            self.held -= held
-        self.spent += used
-
-
-PURSE: ContextVar[Optional[Purse]] = ContextVar("aisdk_purse", default=None)
 
 
 @dataclass
@@ -90,6 +60,7 @@ class DelegateTool:
 
     limits: MultiAgentConfig = field(default_factory=MultiAgentConfig)
     children: dict[str, Subagent] = field(default_factory=dict)
+    clock: Clock = field(default_factory=SystemClock)  # times each child
 
     @property
     def spec(self) -> ToolSpec:
@@ -131,7 +102,7 @@ class DelegateTool:
                 purse.waiting -= 1
             emit(SubagentStarted(call_id=call_id, name=child.config.name, model=child.agent.model, depth=depth + 1,
                                  task=task[:200]))
-            started = time.monotonic()
+            started = self.clock.now()
             token = DEPTH.set(depth + 1)
             try:
                 result = await child.agent.run(prompt, output=child.output,
@@ -139,13 +110,13 @@ class DelegateTool:
             except Exception as e:  # a child that fails must not take the parent down
                 purse.settle(cap, 0.0)
                 emit(SubagentFinished(call_id=call_id, name=child.config.name, stop="error", steps=0, usage=Usage.zero(),
-                                      seconds=round(time.monotonic() - started, 3), error=f"{type(e).__name__}: {e}"))
+                                      seconds=round(self.clock.now() - started, 3), error=f"{type(e).__name__}: {e}"))
                 raise ToolError(f"{child.config.name} failed: {type(e).__name__}: {e}") from None
             finally:
                 DEPTH.reset(token)
             purse.settle(cap, result.usage.cost_usd or 0.0)
             emit(SubagentFinished(call_id=call_id, name=child.config.name, stop=result.stop, steps=result.steps,
-                                  usage=result.usage, seconds=round(time.monotonic() - started, 3), error=result.error))
+                                  usage=result.usage, seconds=round(self.clock.now() - started, 3), error=result.error))
         if result.output is not None:
             return json.dumps(result.output, ensure_ascii=False)
         if result.stop not in ("completed", "truncated"):
@@ -155,7 +126,7 @@ class DelegateTool:
 
 
 def build_children(configs: Sequence[SubagentConfig], *, limits: MultiAgentConfig, parent_model: str, providers: Sequence[Any],
-                   tools: Mapping[str, Tool], middleware: Sequence[Middleware] = (), clock: Any = None,
+                   tools: Mapping[str, Tool], middleware: Sequence[Middleware] = (), clock: Optional[Clock] = None,
                    output_for: Callable[[OutputConfig], OutputSpec] = OutputSpec.from_config,
                    max_tokens: int = 4096) -> DelegateTool:
     """The delegate tool, with a child agent for each definition.
@@ -163,9 +134,7 @@ def build_children(configs: Sequence[SubagentConfig], *, limits: MultiAgentConfi
     ``tools`` are the parent's tools by name; a child gets those its definition names (``*``: all of them). ``middleware`` is put around every child's
     model calls (retry, pricing...), and each child adds its own cache middleware after it, as its ``cache`` says. With
     ``max_depth`` above 1, children get the delegate tool too."""
-    from aisdk.core.agent import Agent  # here: the agent module imports the runner, which imports this one
-
-    delegate = DelegateTool(limits=limits)
+    delegate = DelegateTool(limits=limits, clock=clock or SystemClock())
     for config in configs:
         if "*" in config.tools:  # every tool of the parent, as a Claude Code subagent with no tools line gets
             config = config.model_copy(update={"tools": tuple(sorted(tools))})

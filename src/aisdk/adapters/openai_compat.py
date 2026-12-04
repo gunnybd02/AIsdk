@@ -26,11 +26,12 @@ import json
 import os
 from typing import Any, AsyncIterator, Mapping, Optional, Sequence
 
-from aisdk.adapters.anthropic import (
-    HttpResponse, Transport, TransportError, UrllibTransport, _error_message, _retry_after, _sse_events,
+from aisdk.adapters._http import (
+    HttpResponse, Transport, TransportError, UrllibTransport, error_message, json_payload, retry_after, sse_events,
+    transport_error,
 )
 from aisdk.contract.errors import (
-    AuthError, ConfigError, InvalidRequestError, ModelError, ModelTimeoutError, RateLimitError, ServerError,
+    AuthError, ConfigError, InvalidRequestError, ModelError, RateLimitError, ServerError,
 )
 from aisdk.contract.messages import Message, Part, TextPart, ToolCallPart, ToolResultPart
 from aisdk.contract.model import ModelRequest, ModelResponse, StopReason, StreamChunk, split_model
@@ -49,9 +50,9 @@ _STOP: Mapping[str, StopReason] = {"stop": "end_turn", "tool_calls": "tool_use",
 
 # --- errors ---------------------------------------------------------------------------------------------------------
 def _error_for_status(label: str, status: int, headers: Mapping[str, str], body: bytes) -> ModelError:
-    detail = f"{label} API {status}: {_error_message(body)}"
+    detail = f"{label} API {status}: {error_message(body)}"
     lowered = {k.lower(): v for k, v in headers.items()}
-    wait = _retry_after(lowered)
+    wait = retry_after(lowered)
     if status == 429:
         return RateLimitError(detail, status=status, retry_after=wait)
     if status in (401, 403):
@@ -249,9 +250,6 @@ class OpenAICompatProvider:
             body.setdefault(key, value)
         return body
 
-    def _payload(self, request: ModelRequest, *, stream: bool) -> bytes:
-        return json.dumps(self._body(request, stream=stream), ensure_ascii=False).encode("utf-8")
-
     # --- the answer ------------------------------------------------------------------------------------------------
     def _parse(self, request: ModelRequest, data: Mapping[str, Any]) -> ModelResponse:
         if data.get("error"):
@@ -278,16 +276,13 @@ class OpenAICompatProvider:
         except (KeyError, TypeError, ValueError, AttributeError, IndexError):
             raise ServerError(f"{self._label} answered with a shape this adapter does not understand") from None
 
-    def _transport_error(self, error: TransportError) -> ModelError:
-        return ModelTimeoutError(str(error)) if error.timeout else ServerError(str(error))
-
     async def complete(self, request: ModelRequest) -> ModelResponse:
         """One request, one whole answer."""
         try:
             response: HttpResponse = await self._transport.post(self._url, self._request_headers(),
-                                                                self._payload(request, stream=False), self._timeout)
+                                                                json_payload(self._body(request, stream=False)), self._timeout)
         except TransportError as e:
-            raise self._transport_error(e) from None
+            raise transport_error(e) from None
         if response.status != 200:
             raise _error_for_status(self._label, response.status, response.headers, response.body)
         return self._parse(request, _loads(self._label, response.body))
@@ -297,11 +292,11 @@ class OpenAICompatProvider:
         state = _StreamState(request.model, self._label)
         try:
             response = await self._transport.open_stream(self._url, self._request_headers(),
-                                                         self._payload(request, stream=True), self._timeout)
+                                                         json_payload(self._body(request, stream=True)), self._timeout)
             if response.status != 200:
                 body = b"".join([chunk async for chunk in response.chunks])
                 raise _error_for_status(self._label, response.status, response.headers, body)
-            async for _, data in _sse_events(response.chunks):
+            async for _, data in sse_events(response.chunks):
                 if data.strip() == "[DONE]":
                     break
                 try:
@@ -311,7 +306,7 @@ class OpenAICompatProvider:
                 for piece in pieces:
                     yield piece
         except TransportError as e:
-            raise self._transport_error(e) from None
+            raise transport_error(e) from None
         yield state.final()
 
 

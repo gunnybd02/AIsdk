@@ -12,7 +12,7 @@ from aisdk.contract.errors import ConfigError, ToolError
 from aisdk.contract.events import RunResult
 from aisdk.core import Agent, function_tool
 from aisdk.core.subagents import DEPTH, PURSE, DelegateTool, Purse, Subagent, build_children, cache_key_of
-from aisdk.testkit import FakeModel, text_response, tool_call_response
+from aisdk.testkit import FakeClock, FakeModel, text_response, tool_call_response
 
 
 def usage(cost=None, tokens=10):
@@ -110,6 +110,25 @@ def test_a_child_gets_only_the_tools_its_definition_names():
     assert [t.name for t in kids["r"].requests[0].tools] == ["lookup"]
     with pytest.raises(ConfigError, match="no tool named nope"):
         team([], {"r": ([], {"tools": ("nope",)})})
+
+
+def test_a_child_is_timed_with_the_clock_it_is_given_not_the_system_clock():
+    clock = FakeClock()
+
+    @function_tool
+    def slow_lookup(q: str) -> str:
+        """Takes a while."""
+        clock.advance(2.5)
+        return "found"
+
+    parent = FakeModel([give({"agent": "r", "task": "x"}), text_response("ok")], provider_id="boss")
+    kid = FakeModel([tool_call_response(("slow_lookup", {"q": "a"})), text_response("found it")], provider_id="kid")
+    delegate = build_children([SubagentConfig(name="r", description="the r", model="kid/x", tools=("slow_lookup",))],
+                              limits=MultiAgentConfig(), parent_model="boss/x", providers=[parent, kid],
+                              tools={"slow_lookup": slow_lookup}, clock=clock)
+    assert delegate.clock is clock
+    result = Agent(model="boss/x", providers=[parent, kid], tools=[delegate], clock=clock).run_sync("go")
+    assert [e.seconds for e in kinds(result, "subagent_finished")] == [2.5]
 
 
 def test_the_tool_is_one_definition_naming_every_child():

@@ -327,16 +327,16 @@ def schema(properties: dict, required: tuple = ()) -> dict:
     return {"type": "object", "properties": properties, "required": list(required)}
 
 
-S, I, B = {"type": "string"}, {"type": "integer"}, {"type": "boolean"}
+S, N, B = {"type": "string"}, {"type": "integer"}, {"type": "boolean"}  # string, number, boolean
 TOOLS = {
     "grep": (grep, "Search file contents with ripgrep. output_mode: files_with_matches (default), content (matching lines with "
                    "path:line:text) or count. Use glob to restrict files, context for lines around a match.",
              schema({"pattern": S, "path": S, "glob": S, "output_mode": {"type": "string", "enum": ["content", "files_with_matches", "count"]},
-                     "case_insensitive": B, "line_numbers": B, "context": I, "head_limit": I}, ("pattern",))),
+                     "case_insensitive": B, "line_numbers": B, "context": N, "head_limit": N}, ("pattern",))),
     "glob": (glob_tool, "Find files by glob pattern such as **/*.py. Paths are relative to the root.",
              schema({"pattern": S, "path": S}, ("pattern",))),
     "read": (read, "Read a text file with line numbers. offset is the first line (1-based) and limit how many lines (default 2000).",
-             schema({"path": S, "offset": I, "limit": I}, ("path",))),
+             schema({"path": S, "offset": N, "limit": N}, ("path",))),
     "ls": (ls, "List a directory; directories end with /.", schema({"path": S})),
     "outline": (outline, "List the classes and functions of a Python file with their line numbers.", schema({"path": S}, ("path",))),
     "bash": (bash, "Run a read-only command: wc, head, tail, cat, pwd, git log, git ls-files, git blame. No shell: no pipes, no redirects.",

@@ -8,31 +8,27 @@ from __future__ import annotations  # the class has a method named ``list``
 
 import asyncio
 import json
-import os
-import tempfile
-import threading
 import uuid
 from pathlib import Path
 from typing import Optional, Sequence, Union
 
 from pydantic import ValidationError
 
+from aisdk.adapters._files import JsonFolder, first_line
 from aisdk.contract.errors import ConfigError
 from aisdk.contract.memory import MemoryItem
-from aisdk.ports.clock import Clock, SystemClock
+from aisdk.ports.clock import Clock
 from aisdk.ports.memory import is_live, rank
 
 FILE_NAME = "memory.json"
 
 
-class FileMemoryStore:
+class FileMemoryStore(JsonFolder):
     """Items in ``<dir>/memory.json``. The folder is made on the first change."""
 
     def __init__(self, directory: Union[str, Path], clock: Optional[Clock] = None) -> None:
-        self._dir = Path(directory)
+        super().__init__(directory, clock)
         self._path = self._dir / FILE_NAME
-        self._clock = clock or SystemClock()
-        self._lock = threading.Lock()
 
     async def add(self, text: str, *, tags: Sequence[str] = (), source: str = "agent", session_id: Optional[str] = None,
                   expires_at: Optional[float] = None) -> MemoryItem:
@@ -67,23 +63,10 @@ class FileMemoryStore:
             data = json.loads(text)
             return [MemoryItem.model_validate(raw) for raw in data["items"]]
         except (ValueError, KeyError, TypeError, ValidationError) as e:
-            raise ConfigError(f"the memory file {self._path} is not valid memory: {_first_line(e)}") from None
+            raise ConfigError(f"the memory file {self._path} is not valid memory: {first_line(e)}") from None
 
     def _write(self, items: Sequence[MemoryItem]) -> None:
-        self._dir.mkdir(parents=True, exist_ok=True)
-        handle, temporary = tempfile.mkstemp(dir=self._dir, prefix=".tmp-", suffix=".json")
-        try:
-            with os.fdopen(handle, "w", encoding="utf-8") as out:
-                out.write(json.dumps({"items": [i.model_dump(mode="json") for i in items]}, ensure_ascii=False, indent=1))
-                out.flush()
-                os.fsync(out.fileno())
-            os.replace(temporary, self._path)
-        except BaseException:
-            try:
-                os.unlink(temporary)
-            except FileNotFoundError:
-                pass
-            raise
+        self._replace(self._path, json.dumps({"items": [i.model_dump(mode="json") for i in items]}, ensure_ascii=False, indent=1))
 
     def _add(self, text: str, tags: tuple[str, ...], source: str, session_id: Optional[str],
              expires_at: Optional[float]) -> MemoryItem:
@@ -103,7 +86,3 @@ class FileMemoryStore:
                 return False
             self._write(kept)
             return True
-
-
-def _first_line(error: Exception) -> str:
-    return str(error).strip().splitlines()[0] if str(error).strip() else type(error).__name__

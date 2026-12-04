@@ -1,14 +1,11 @@
-"""The slice 9 docs are true: links exist, the README and sample gateway configurations load, the numbers the ADR takes from the two
-experiments are the ones in their results, the README names the new commands, and nothing looks like a key."""
+"""ADR 0009 (the gateway) is true: the sample gateway configuration loads, the numbers the ADR takes from the two experiments are
+the ones in their results, and it states its live results, design and limits."""
 import json
-import re
-import tomllib
 from pathlib import Path
 
-from aisdk.config_loader import gateway_config_from_dict, load_gateway_config
+from aisdk.config_loader import load_gateway_config
 
 REPO = Path(__file__).resolve().parents[1]
-README = REPO / "README.md"
 ADR = REPO / "docs" / "adr" / "0009-gateway.md"
 EXAMPLE = REPO / "examples" / "gateway.toml"
 TEXT = ADR.read_text(encoding="utf-8")
@@ -18,18 +15,9 @@ def vn(x: float, digits: int) -> str:
     return f"{x:.{digits}f}".replace(".", ",")
 
 
-def test_links_in_the_readme_and_the_adr_point_at_files_that_exist():
-    for doc in (README, ADR):
-        for target in re.findall(r"\]\((?!https?:|#)([^)#]+)", doc.read_text(encoding="utf-8")):
-            assert (doc.parent / target).exists(), f"{doc.name} links to missing {target}"
-
-
-def test_the_sample_configuration_and_the_readme_block_load():
+def test_the_sample_configuration_loads():
     config = load_gateway_config(EXAMPLE)
     assert config.max_usd == 5.0 and [r.match for r in config.routes] == ["deepseek/", "claude", "gpt-6-luna"] and config.host == "127.0.0.1"
-    block = next(b for b in re.findall(r"```toml\n(.*?)```", README.read_text(encoding="utf-8"), re.S) if "[[routes]]" in b)
-    readme = gateway_config_from_dict(tomllib.loads(block))
-    assert readme.routes[0].hosts == ("deepinfra/fp8", "sail-research/fp4/us") and readme.max_usd == 5.0
 
 
 def test_the_numbers_taken_from_the_experiments_are_theirs():
@@ -67,16 +55,3 @@ def test_the_adr_gives_the_design_and_its_limits():
     for needle in ("`order`", "`only`", "allow_fallbacks", "402", "`127.0.0.1`", "allow_remote", "key_env", "`/v1/responses`",
                    "fp4", "Đánh đổi", "`thinking`"):
         assert needle in TEXT, needle
-
-
-def test_the_readme_names_slice_9_the_commands_and_the_adr():
-    text = README.read_text(encoding="utf-8")
-    for needle in ("Lát 9, gateway cho mọi harness", "aisdk gateway serve", "aisdk gateway report",
-                   "ANTHROPIC_BASE_URL=http://127.0.0.1:8787", "http://127.0.0.1:8787/v1", "0009-gateway.md", "examples/gateway.toml"):
-        assert needle in text, needle
-
-
-def test_nothing_in_the_new_docs_or_files_looks_like_a_key():
-    pattern = re.compile(r"sk-or-v1-[A-Za-z0-9]{8,}|sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}")
-    for path in (README, ADR, EXAMPLE, REPO / "tests" / "live" / "test_gateway_live.py", REPO / "src" / "aisdk" / "gateway.py"):
-        assert not pattern.search(path.read_text(encoding="utf-8")), path

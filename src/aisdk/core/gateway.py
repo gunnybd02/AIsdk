@@ -333,8 +333,19 @@ class HostTracker:
         return before
 
 
+class _CacheShare:
+    """The share of a row's input tokens that were read from the cache, or None with no input."""
+
+    input_tokens: int
+    cache_read_tokens: int
+
+    @property
+    def hit_rate(self) -> Optional[float]:
+        return self.cache_read_tokens / self.input_tokens if self.input_tokens else None
+
+
 @dataclass
-class Row:
+class Row(_CacheShare):
     model: str
     host: str
     calls: int = 0
@@ -346,10 +357,6 @@ class Row:
     host_changes: int = 0
     refused: int = 0
     errors: int = 0
-
-    @property
-    def hit_rate(self) -> Optional[float]:
-        return self.cache_read_tokens / self.input_tokens if self.input_tokens else None
 
 
 def summarize(calls: Iterable[GatewayCall]) -> list[Row]:
@@ -373,7 +380,7 @@ def summarize(calls: Iterable[GatewayCall]) -> list[Row]:
 
 
 @dataclass
-class AgentRow:
+class AgentRow(_CacheShare):
     """The calls of one agent of a harness (one system prompt)."""
 
     agent: str
@@ -385,10 +392,6 @@ class AgentRow:
     output_tokens: int = 0
     cost_usd: float = 0.0
     models: set = field(default_factory=set)
-
-    @property
-    def hit_rate(self) -> Optional[float]:
-        return self.cache_read_tokens / self.input_tokens if self.input_tokens else None
 
 
 def summarize_agents(calls: Iterable[GatewayCall]) -> list[AgentRow]:

@@ -4,12 +4,11 @@ from collections import Counter
 
 import pytest
 
-from aisdk.contract import Message, ToolResultPart
+from aisdk.contract import ToolResultPart
 from aisdk.contract.config import PolicyConfig, PolicyRule
 from aisdk.contract.errors import ConfigError
 from aisdk.core.agent import Agent, ResumeApprover
 from aisdk.core.approval import make_ask
-from aisdk.core.pause import DeferringApprover
 from aisdk.core.policy import policy_middleware
 from aisdk.core.resume import UNFINISHED
 from aisdk.core.runstore import InMemoryRunStore

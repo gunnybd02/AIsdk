@@ -27,14 +27,14 @@ from aisdk.core.fallback import FallbackMiddleware
 from aisdk.core.context import context_middleware
 from aisdk.core.guards import guards_middleware
 from aisdk.core.memory import memory_tools
-from aisdk.core.claude_agents import load_claude_agents
+from aisdk.adapters.claude_agents import load_claude_agents
 from aisdk.core.output import OutputSpec
 from aisdk.core.subagents import build_children
 from aisdk.core.pipeline import Middleware, compose
 from aisdk.core.policy import policy_middleware
 from aisdk.core.retry import RetryMiddleware
 from aisdk.core.runner import ModelRouter
-from aisdk.core.skills import discover_skills, load_rules, skill_tools, skills_system
+from aisdk.adapters.skills import discover_skills, load_rules, skill_tools, skills_system
 from aisdk.core.tools import function_tool
 from aisdk.ports.approval import Approver
 from aisdk.ports.clock import Clock

@@ -13,7 +13,8 @@ from aisdk.contract.config import (
     PolicyRule, RetryConfig, SessionConfig, ToolSearchConfig,
 )
 from aisdk.contract.events import (
-    AnswerTruncated, OutputAccepted, OutputRejected, SubagentFinished, SubagentStarted, ServedByChanged, ApprovalDecided, ApprovalRequested, BudgetExceeded, ContextCompacted, Event, EventBase,
+    AnswerTruncated, OutputAccepted, OutputRejected, SubagentFinished, SubagentStarted, ServedByChanged, ApprovalDecided,
+    ApprovalRequested, BudgetExceeded, ContextCompacted, Event, EventBase,
     MemoryRecalled, ModelFallback, ModelRequested, ModelResponded, PolicyDecided, Retrying, RunFinished, RunResult,
     RunStarted, ResultStop, RunPaused, RunResumed, SessionLoaded, TextDelta, ToolCallDelta, ToolRequested, ToolReturned,
 )
@@ -40,15 +41,12 @@ __all__ = [
     "SubagentFinished",
 ]
 
-_MODELS: tuple[type[BaseModel], ...] = (
-    AgentConfig, Budget, CacheConfig, RetryConfig, Message, TextPart, ToolCallPart, ToolResultPart, ModelRequest,
-    ModelResponse, StreamChunk, ToolSpec, Usage, Price, RunResult, RunStarted, ModelRequested, TextDelta,
-    ToolCallDelta, ModelResponded, AnswerTruncated, Retrying, ModelFallback, ToolRequested, ToolReturned, BudgetExceeded,
-    RunFinished, PolicyRule, PolicyConfig, McpServerConfig, ToolSearchConfig, PolicyDecided, ApprovalRequested,
-    ApprovalDecided, SessionConfig, ContextConfig, MemoryConfig, InstructionsConfig, SessionLoaded, ContextCompacted,
-    MemoryRecalled, MemoryItem, Session, DurableConfig, PendingApproval, RunCheckpoint, RunPaused, RunResumed,
-    ServedByChanged, GatewayRoute, GatewayCacheConfig, GatewayConfig, GatewayCall, OutputConfig, OutputRejected, OutputAccepted,
-    SubagentConfig, MultiAgentConfig, SubagentStarted, SubagentFinished,
+# Every pydantic model imported above, so a new contract type needs its import and its name in __all__, nothing more.
+# tests/arch/test_public_api.py checks that every model defined in the contract modules is imported here.
+_BASES = (BaseModel, Frozen, EventBase)
+_MODELS: tuple[type[BaseModel], ...] = tuple(
+    value for value in list(globals().values())
+    if isinstance(value, type) and issubclass(value, BaseModel) and value not in _BASES
 )
 
 

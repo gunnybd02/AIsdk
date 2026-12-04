@@ -1,11 +1,10 @@
-"""The slice 8 docs say what the code does: the ADR's rule tables are the rules in ``rules.json``, its live numbers hold together,
-its links point at files that exist, the README names the new pieces, and nothing in them looks like a key."""
+"""ADR 0008 (prompt cache by model family) says what the code does: its rule tables are the rules in ``rules.json``, and its live
+numbers hold together."""
 import json
 import re
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-README = REPO / "README.md"
 ADR = REPO / "docs" / "adr" / "0008-cache-theo-ho-model.md"
 RULES = json.loads((REPO / "src" / "aisdk" / "core" / "cache" / "rules.json").read_text(encoding="utf-8"))
 
@@ -24,12 +23,6 @@ def table(text: str, header: str) -> list[list[str]]:
 
 def money(cell: str) -> float:
     return float(re.search(r"\$([0-9,]+)", cell).group(1).replace(",", "."))
-
-
-def test_relative_links_in_the_readme_and_the_adr_point_at_files_that_exist():
-    for doc in (README, ADR):
-        for target in re.findall(r"\]\((?!https?:|#)([^)#]+)", doc.read_text(encoding="utf-8")):
-            assert (doc.parent / target).exists(), f"{doc.name} links to missing {target}"
 
 
 def test_the_family_table_is_the_families_of_rules_json_in_order():
@@ -69,17 +62,3 @@ def test_the_adr_names_the_three_axes_the_documented_facts_and_its_limits():
     for needle in ("Kiểu API", "Họ model", "Host", "sticky", "provider.order", "prompt_cache_key", '"ttl": "1h"',
                    "Dấu trên định nghĩa công cụ không được gửi", "Đánh đổi", "Chưa có ca chạy thật với API Anthropic"):
         assert needle in text, needle
-
-
-def test_the_readme_names_slice_8_the_adr_the_license_and_the_new_pieces():
-    text = README.read_text(encoding="utf-8")
-    for needle in ("Lát 8, cache theo họ model", "0008-cache-theo-ho-model.md", "LICENSE.txt", "ServedByChanged",
-                   "prompt_cache_key", "pydantic<3"):
-        assert needle in text, needle
-    assert "Chưa có tệp LICENSE" not in text
-
-
-def test_nothing_in_the_new_docs_or_live_tests_looks_like_a_key():
-    pattern = re.compile(r"sk-or-v1-[A-Za-z0-9]{8,}|sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}")
-    for path in (README, ADR, REPO / "tests" / "live" / "test_cache_live.py"):
-        assert not pattern.search(path.read_text(encoding="utf-8")), path

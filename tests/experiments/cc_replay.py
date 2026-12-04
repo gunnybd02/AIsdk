@@ -689,7 +689,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         save(results)
         print(f"{label}: solved={result.solved} {result.grade['commit_tests_passed']}/{result.grade['commit_tests_total']} "
               f"regressions={len(result.grade['regressions'])} turns={result.turns} {result.seconds}s ${result.cost_usd:.5f} "
-              f"(calls ${result.calls_cost_usd}, Claude Code says ${result.claude_code_cost_usd}) hit={result.hit_rate} cold={result.cold_turns} ended={result.ended}",
+              f"(calls ${result.calls_cost_usd}, Claude Code says ${result.claude_code_cost_usd}) hit={result.hit_rate} "
+              f"cold={result.cold_turns} ended={result.ended}",
               flush=True)
     return 0
 

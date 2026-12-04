@@ -1,5 +1,9 @@
-"""The clock port. Time is a port so that budgets, retries and timeouts can be tested without waiting."""
+"""The clock port. Time is a port so that budgets, retries and timeouts can be tested without waiting.
+
+Chance lives here too (``random_jitter``): like time, it comes from outside the core, which takes it as an argument.
+"""
 import asyncio
+import random
 import time
 from typing import Protocol, runtime_checkable
 
@@ -32,3 +36,8 @@ class SystemClock:
 
     async def sleep(self, seconds: float) -> None:
         await asyncio.sleep(max(0.0, seconds))
+
+
+def random_jitter() -> float:
+    """A factor between 0.5 and 1 for a retry pause, so that many callers do not come back together."""
+    return random.uniform(0.5, 1.0)

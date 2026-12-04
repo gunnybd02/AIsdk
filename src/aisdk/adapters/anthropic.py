@@ -7,159 +7,32 @@ tests give it canned answers; ``UrllibTransport`` is the real one.
 
 What this adapter does not do yet: thinking blocks are skipped, not passed back; images and files are not sent.
 """
-import asyncio
 import json
 import os
-import socket
-import urllib.error
-import urllib.request
-from dataclasses import dataclass
-from typing import Any, AsyncIterator, Mapping, Optional, Protocol, Sequence
+from typing import Any, AsyncIterator, Mapping, Optional, Sequence
 
-from aisdk.contract.errors import (
-    AuthError, ConfigError, InvalidRequestError, ModelError, ModelTimeoutError, RateLimitError, ServerError,
+from aisdk.adapters._http import (
+    HttpResponse, StreamingResponse, Transport, TransportError, UrllibTransport, error_message, json_payload, retry_after,
+    sse_events, transport_error,
 )
-from aisdk.contract.messages import Part, TextPart, ToolCallPart, ToolResultPart
+from aisdk.contract.errors import (
+    AuthError, ConfigError, InvalidRequestError, ModelError, RateLimitError, ServerError,
+)
+from aisdk.contract.messages import Part, TextPart, ToolCallPart
 from aisdk.contract.model import ModelRequest, ModelResponse, StopReason, StreamChunk, split_model
 from aisdk.core.cache.normalize import usage_from_anthropic
+
+__all__ = ["AnthropicProvider", "HttpResponse", "StreamingResponse", "Transport", "TransportError", "UrllibTransport",
+           "DEFAULT_BASE_URL", "DEFAULT_VERSION"]
 
 DEFAULT_BASE_URL = "https://api.anthropic.com"
 DEFAULT_VERSION = "2023-06-01"
 
 
-# --- the network ---------------------------------------------------------------------------------------------------
-@dataclass(frozen=True)
-class HttpResponse:
-    """A whole answer: status, headers (names in lower case) and body."""
-
-    status: int
-    headers: Mapping[str, str]
-    body: bytes
-
-
-@dataclass
-class StreamingResponse:
-    """An answer whose body is still arriving: ``chunks`` are pieces of it, in order."""
-
-    status: int
-    headers: Mapping[str, str]
-    chunks: AsyncIterator[bytes]
-
-
-class TransportError(Exception):
-    """The request did not get an answer (no connection, or no data in time)."""
-
-    def __init__(self, message: str, *, timeout: bool = False) -> None:
-        super().__init__(message)
-        self.timeout = timeout
-
-
-class Transport(Protocol):
-    """Sends one POST. It never raises for an HTTP status: the adapter reads the status."""
-
-    async def post(self, url: str, headers: Mapping[str, str], body: bytes, timeout: float) -> HttpResponse: ...
-
-    async def open_stream(self, url: str, headers: Mapping[str, str], body: bytes, timeout: float) -> StreamingResponse: ...
-
-
-class UrllibTransport:
-    """The real network, with ``urllib``. Calls block, so they run in worker threads and never stop the event loop.
-
-    ``timeout`` is how long to wait for data on the connection (to connect, and between two lines of a stream), not the
-    total time of the call. ``use_env_proxy`` follows ``HTTP_PROXY``/``HTTPS_PROXY`` like most tools do.
-    """
-
-    def __init__(self, *, use_env_proxy: bool = True) -> None:
-        handlers = [] if use_env_proxy else [urllib.request.ProxyHandler({})]
-        self._opener = urllib.request.build_opener(*handlers)
-
-    def _open(self, url: str, headers: Mapping[str, str], body: bytes, timeout: float) -> Any:
-        request = urllib.request.Request(url, data=body, headers=dict(headers), method="POST")
-        try:
-            return self._opener.open(request, timeout=timeout)
-        except urllib.error.HTTPError as e:  # an HTTP status is an answer, not a failure of the transport
-            return e
-        except (TimeoutError, socket.timeout):
-            raise TransportError(f"no answer within {timeout} seconds", timeout=True) from None
-        except urllib.error.URLError as e:
-            if isinstance(e.reason, (TimeoutError, socket.timeout)):
-                raise TransportError(f"no answer within {timeout} seconds", timeout=True) from None
-            raise TransportError(f"could not connect: {e.reason}") from None
-        except OSError as e:
-            raise TransportError(f"could not connect: {e}") from None
-
-    @staticmethod
-    def _head(response: Any) -> tuple[int, dict[str, str]]:
-        status = getattr(response, "status", None) or response.code
-        return int(status), {k.lower(): v for k, v in response.headers.items()}
-
-    def _post_sync(self, url: str, headers: Mapping[str, str], body: bytes, timeout: float) -> HttpResponse:
-        response = self._open(url, headers, body, timeout)
-        try:
-            data = response.read()
-        except (TimeoutError, socket.timeout):
-            raise TransportError(f"no data within {timeout} seconds", timeout=True) from None
-        except OSError as e:
-            raise TransportError(f"the connection broke: {e}") from None
-        finally:
-            response.close()
-        status, head = self._head(response)
-        return HttpResponse(status=status, headers=head, body=data)
-
-    async def post(self, url: str, headers: Mapping[str, str], body: bytes, timeout: float) -> HttpResponse:
-        return await asyncio.to_thread(self._post_sync, url, headers, body, timeout)
-
-    @staticmethod
-    def _read_line(response: Any, timeout: float) -> bytes:
-        try:
-            return response.readline()
-        except (TimeoutError, socket.timeout):
-            raise TransportError(f"no data within {timeout} seconds", timeout=True) from None
-        except OSError as e:
-            raise TransportError(f"the connection broke: {e}") from None
-
-    async def open_stream(self, url: str, headers: Mapping[str, str], body: bytes, timeout: float) -> StreamingResponse:
-        response = await asyncio.to_thread(self._open, url, headers, body, timeout)
-        status, head = self._head(response)
-
-        async def chunks() -> AsyncIterator[bytes]:
-            try:
-                while True:
-                    line = await asyncio.to_thread(self._read_line, response, timeout)
-                    if not line:
-                        return
-                    yield line
-            finally:
-                # closing can wait for a read that is still blocked, so it is not waited for here
-                asyncio.get_running_loop().run_in_executor(None, response.close)
-
-        return StreamingResponse(status=status, headers=head, chunks=chunks())
-
-
-# --- errors --------------------------------------------------------------------------------------------------------
-def _error_message(body: bytes) -> str:
-    try:
-        data = json.loads(body)
-        message = data["error"]["message"]
-        if isinstance(message, str) and message:
-            return message
-    except (ValueError, KeyError, TypeError):
-        pass
-    return body.decode("utf-8", "replace").strip()[:200] or "no details"
-
-
-def _retry_after(headers: Mapping[str, str]) -> Optional[float]:
-    try:
-        value = float(headers.get("retry-after", ""))
-    except ValueError:
-        return None
-    return value if value >= 0 else None
-
-
 def _error_for_status(status: int, headers: Mapping[str, str], body: bytes) -> ModelError:
     lowered = {k.lower(): v for k, v in headers.items()}
-    detail = f"Anthropic API {status}: {_error_message(body)}"
-    wait = _retry_after(lowered)
+    detail = f"Anthropic API {status}: {error_message(body)}"
+    wait = retry_after(lowered)
     if status == 429:
         return RateLimitError(detail, status=status, retry_after=wait)
     if status in (401, 403):
@@ -183,10 +56,6 @@ def _error_for_event(error: Mapping[str, Any]) -> ModelError:
     return _ERROR_TYPES.get(kind, ServerError)(f"Anthropic API {kind}: {error.get('message', 'no details')}")
 
 
-def _transport_error(error: TransportError) -> ModelError:
-    return ModelTimeoutError(str(error)) if error.timeout else ServerError(str(error))
-
-
 def _loads(body: bytes) -> Mapping[str, Any]:
     try:
         data = json.loads(body)
@@ -198,27 +67,6 @@ def _loads(body: bytes) -> Mapping[str, Any]:
 
 
 # --- streaming -----------------------------------------------------------------------------------------------------
-async def _sse_events(chunks: AsyncIterator[bytes]) -> AsyncIterator[tuple[str, str]]:
-    """Server-sent events as ``(event name, data)``. Pieces may split a line anywhere."""
-    buffer = b""
-    event, data = "message", []
-    async for chunk in chunks:
-        buffer += chunk
-        while b"\n" in buffer:
-            raw, buffer = buffer.split(b"\n", 1)
-            line = raw.rstrip(b"\r").decode("utf-8", "replace")
-            if not line:
-                if data:
-                    yield event, "\n".join(data)
-                event, data = "message", []
-            elif line.startswith("event:"):
-                event = line[6:].strip()
-            elif line.startswith("data:"):
-                data.append(line[5:].lstrip(" "))
-    if data:
-        yield event, "\n".join(data)
-
-
 class _StreamState:
     """Builds the whole answer from the events of a stream, and turns them into chunks."""
 
@@ -389,9 +237,6 @@ class AnthropicProvider:
             body.setdefault(key, value)
         return body
 
-    def _payload(self, request: ModelRequest, *, stream: bool) -> bytes:
-        return json.dumps(self._body(request, stream=stream), ensure_ascii=False).encode("utf-8")
-
     # --- the answer ------------------------------------------------------------------------------------------------
     @staticmethod
     def _parse(request: ModelRequest, data: Mapping[str, Any]) -> ModelResponse:
@@ -411,10 +256,10 @@ class AnthropicProvider:
     async def complete(self, request: ModelRequest) -> ModelResponse:
         """One request, one whole answer."""
         try:
-            response = await self._transport.post(self._url, self._headers(), self._payload(request, stream=False),
+            response = await self._transport.post(self._url, self._headers(), json_payload(self._body(request, stream=False)),
                                                   self._timeout)
         except TransportError as e:
-            raise _transport_error(e) from None
+            raise transport_error(e) from None
         if response.status != 200:
             raise _error_for_status(response.status, response.headers, response.body)
         return self._parse(request, _loads(response.body))
@@ -423,12 +268,12 @@ class AnthropicProvider:
         """One request, the answer in pieces: text and tool call deltas, then one ``done`` chunk."""
         try:
             response = await self._transport.open_stream(self._url, self._headers(),
-                                                         self._payload(request, stream=True), self._timeout)
+                                                         json_payload(self._body(request, stream=True)), self._timeout)
             if response.status != 200:
                 body = b"".join([chunk async for chunk in response.chunks])
                 raise _error_for_status(response.status, response.headers, body)
             state = _StreamState(request.model)
-            async for event, data in _sse_events(response.chunks):
+            async for event, data in sse_events(response.chunks):
                 try:
                     pieces = state.feed(event, data)
                 except (KeyError, TypeError, AttributeError):
@@ -436,5 +281,5 @@ class AnthropicProvider:
                 for chunk in pieces:
                     yield chunk
         except TransportError as e:
-            raise _transport_error(e) from None
+            raise transport_error(e) from None
         yield state.final()

@@ -270,7 +270,7 @@ class OutputSpec:
         return f"When you have the final answer, give it by calling the {self.name} tool, once."
 
     def tool_errors(self, errors: list[str]) -> str:
-        return (f"This does not fit the required shape:\n" + "\n".join(f"- {e}" for e in errors)
+        return ("This does not fit the required shape:\n" + "\n".join(f"- {e}" for e in errors)
                 + f"\nCall {self.name} again with every field fixed.")
 
     def text_errors(self, errors: list[str]) -> str:
