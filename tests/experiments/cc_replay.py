@@ -62,7 +62,7 @@ MAX_TURNS = 80
 TIMEOUT_S = 25 * 60
 ALLOWED_TOOLS = ("Read", "Edit", "Write", "Glob", "Grep", "Bash(python3 -m pytest:*)", "Bash(python -m pytest:*)", "Bash(ls:*)",
                  "Bash(git diff:*)", "Bash(git status:*)")
-DENIED_TOOLS = ("WebFetch", "WebSearch", "Task")
+DENIED_TOOLS = ("WebFetch", "WebSearch", "Task", "Skill")  # Skill: its built-in skills made Luna stop to ask for them
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 LOOK_TOOLS = {"Read", "Grep", "Glob", "LS", "Bash"}
 SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH", re.I)
@@ -215,10 +215,16 @@ def run_tests(root: Path, paths: Iterable[str] = (), timeout: int = 900) -> Test
 # ---------------------------------------------------------------- running Claude Code
 
 
+GIT_CONFIG_GROUP = re.compile(r"^GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+)$")
+
+
 def child_env(base: Mapping[str, str], **extra: str) -> dict[str, str]:
-    """``base`` without any variable whose name looks like a secret, and without Claude Code's own settings."""
+    """``base`` without any variable whose name looks like a secret, and without Claude Code's own settings. The version control
+    settings taken from the environment (``GIT_CONFIG_COUNT`` with its ``GIT_CONFIG_KEY_n`` and ``GIT_CONFIG_VALUE_n``) leave as a
+    group: the keys look like secrets by name, and a count left without its keys breaks every command of the tool."""
     env = {k: v for k, v in base.items()
-           if not SECRET_NAME.search(k) and not k.startswith(("CLAUDE", "ANTHROPIC", "AISDK_LIVE", "OPENROUTER"))}
+           if not SECRET_NAME.search(k) and not k.startswith(("CLAUDE", "ANTHROPIC", "AISDK_LIVE", "OPENROUTER"))
+           and not GIT_CONFIG_GROUP.match(k)}
     env.update(extra)
     return env
 
