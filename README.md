@@ -228,6 +228,7 @@ name = "AIsdk gateway"
 base_url = "http://127.0.0.1:8787/v1"
 env_key = "AISDK_GATEWAY_KEY"         # chỉ cần có mặt; khoá thật do gateway thêm từ key_env
 wire_api = "responses"
+stream_max_retries = 20               # tier flex lúc đông trả lời rỗng; mặc định 5 lần thử lại có khi chưa đủ
 ```
 
 DeepSeek Harness (`dsh`, kiểu OpenAI Chat) qua gateway, trong `~/.dsh/profiles/<profile>/cordis.patch.yml`:

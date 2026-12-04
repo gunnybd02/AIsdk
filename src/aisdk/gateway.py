@@ -25,6 +25,7 @@ from typing import IO, Callable, Mapping, Optional
 
 from aisdk.contract.gateway import GatewayCall, GatewayConfig
 from aisdk.core import gateway as core
+from aisdk.core.cachegroups import CacheGroups, Placement
 from aisdk.core.cache.capabilities import CacheRules, load_rules
 
 _HOP = {"host", "content-length", "connection", "accept-encoding", "transfer-encoding", "keep-alive", "proxy-connection",
@@ -63,6 +64,10 @@ class Gateway:
         self.ledger = Ledger(Path(ledger or config.ledger))
         self.hosts = core.HostTracker()
         self.agents = core.AgentNamer()
+        self.groups = CacheGroups(config.cache.group_size)
+        self.warmup_wait_s = 60.0  # how long a later session's first call waits for its group's leader
+        self._groups_lock = threading.Lock()
+        self._warm: dict[str, threading.Event] = {}
         self._log = log
         local = urllib.parse.urlparse(config.upstream).hostname in ("127.0.0.1", "localhost", "::1")
         self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({} if local else None))
@@ -174,9 +179,13 @@ class Gateway:
             _send(handler, status, "application/json", message)
             return
 
+        placement = self._place(model, session) if body is not None else None
+        if placement is not None and self.config.cache.warmup and placement.first and not placement.leader:
+            self._warm_event(placement.key).wait(self.warmup_wait_s)  # the leader's first call fills the cache first
+        group_key = placement.key if placement is not None and self.config.cache.key_scope == "group" else None
         marks = 0
         if body is not None:
-            sent, marks = core.rewrite(body, wire, route, self.config.cache, self.rules, session)
+            sent, marks = core.rewrite(body, wire, route, self.config.cache, self.rules, session, group_key)
             raw = json.dumps(sent).encode()
         else:
             sent = {}
@@ -252,6 +261,9 @@ class Gateway:
                 _send(handler, 502, "application/json", message.encode())
             except OSError:
                 pass
+        finally:
+            if placement is not None and placement.first and placement.leader:
+                self._warm_event(placement.key).set()  # done, or failed: the group's later sessions go on
         record()
 
     @staticmethod
@@ -279,6 +291,19 @@ class Gateway:
                     answer.close()
                     return "harness_closed", b""
             pending = line
+
+    def _place(self, model: Optional[str], session: Optional[str]) -> Optional[Placement]:
+        """The call's place in its cache group, when groups are on (a group key or the warm-up) and the call names its model
+        and session."""
+        cache = self.config.cache
+        if not (model and session) or (cache.key_scope != "group" and not cache.warmup):
+            return None
+        with self._groups_lock:
+            return self.groups.place(model, session)
+
+    def _warm_event(self, key: str) -> threading.Event:
+        with self._groups_lock:
+            return self._warm.setdefault(key, threading.Event())
 
     def _say(self, line: str) -> None:
         if self._log:

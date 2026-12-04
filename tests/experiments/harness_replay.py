@@ -69,10 +69,17 @@ def harness_env(harness: hs.Harness, ws: Path, home: Path, base_url: str, model:
     return env
 
 
+def share_groups(gateway, holder) -> None:
+    """Let ``gateway`` place its sessions in the cache groups of ``holder`` (one gateway per run keeps one ledger per run;
+    the runs of a batch still share their groups and their warm-up)."""
+    gateway.groups, gateway._warm, gateway._groups_lock = holder.groups, holder._warm, holder._groups_lock
+
+
 def run(commit: str, harness_name: str, model: str, host: str, effort: Optional[str] = None, timeout: int = cr.TIMEOUT_S,
-        keep_calls: bool = False) -> dict:
+        keep_calls: bool = False, cache: Optional[dict] = None, groups_of=None) -> dict:
     """Run ``harness_name`` with ``model`` pinned to ``host`` on ``commit``; the result as a plain dict. With ``keep_calls``,
-    it also holds every ledger call (``call_entries``) under ``ledger``."""
+    it also holds every ledger call (``call_entries``) under ``ledger``, and the first call's time under ``started_at``.
+    ``cache`` sets the gateway's cache options; ``groups_of`` is a gateway whose cache groups this run's gateway shares."""
     from aisdk.core.gateway import read_ledger
 
     harness = hs.HARNESSES[harness_name]
@@ -84,7 +91,10 @@ def run(commit: str, harness_name: str, model: str, host: str, effort: Optional[
     try:
         before = cr.run_tests(ws)
         task = cr.task_prompt(commit)
-        gateway = cr.gateway_for(model, host, effort, ledger_dir / "ledger.jsonl").start()
+        gateway = cr.gateway_for(model, host, effort, ledger_dir / "ledger.jsonl", cache)
+        if groups_of is not None:
+            share_groups(gateway, groups_of)
+        gateway.start()
         try:
             env = harness_env(harness, ws, home, gateway.base_url, model, effort)
             started = time.monotonic()
@@ -107,7 +117,8 @@ def run(commit: str, harness_name: str, model: str, host: str, effort: Optional[
                 "harness_version": harness.version, "model": model, "host": host, "effort": effort, "ended": ended,
                 "seconds": round(seconds, 1), "solved": graded.solved, "grade": asdict(graded), **ledger_numbers(calls),
                 "stdout_tail": cr.scrub(out[-1500:]), "stderr_tail": cr.scrub(err[-1500:]),
-                **({"ledger": call_entries(calls)} if keep_calls else {})}
+                **({"ledger": call_entries(calls), "started_at": min((c.ts for c in calls), default=None),
+                    "sessions": sorted({c.session for c in calls if c.session})} if keep_calls else {})}
     finally:
         for folder in (ws, home, ledger_dir):
             shutil.rmtree(folder, ignore_errors=True)

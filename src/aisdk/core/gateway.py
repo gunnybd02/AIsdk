@@ -190,9 +190,10 @@ def add_missing(body: Mapping[str, Any], extra: Mapping[str, Any]) -> dict:
 
 
 def rewrite(body: Mapping[str, Any], wire: Wire, route: Optional[GatewayRoute], cache: GatewayCacheConfig, rules: CacheRules,
-            session: Optional[str] = None) -> tuple[dict, int]:
+            session: Optional[str] = None, group_key: Optional[str] = None) -> tuple[dict, int]:
     """The body to send upstream and how many cache marks were added. Anthropic, OpenAI Chat and Responses bodies change: the
-    route's hosts and extra fields, and the cache key when asked (a Responses request that names its own key keeps it). Marks are
+    route's hosts and extra fields, and the cache key when asked (a Responses request that names its own key keeps it, except for a ``group_key``, which goes on
+    every OpenAI Chat and Responses request). Marks are
     added only to Anthropic and Chat bodies, when the model's family needs them and the request has none: Responses models cache
     on their own."""
     if wire not in ("anthropic", "openai", "responses"):
@@ -201,7 +202,9 @@ def rewrite(body: Mapping[str, Any], wire: Wire, route: Optional[GatewayRoute], 
     if route is not None:
         out["provider"] = provider_object(route, body.get("provider") if isinstance(body.get("provider"), Mapping) else None)
         out = add_missing(out, route.body)
-    if cache.key and session and not (wire == "responses" and body.get("prompt_cache_key")):
+    if group_key and wire in ("openai", "responses"):
+        out["prompt_cache_key"] = group_key
+    elif cache.key and session and not (wire == "responses" and body.get("prompt_cache_key")):
         out["prompt_cache_key"] = session
     if wire == "responses":
         return out, 0

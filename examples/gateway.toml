@@ -12,6 +12,9 @@ max_usd = 5.0                                  # once the ledger reaches this, c
 [cache]
 marks = "auto"                                 # add cache marks for Claude, Gemini, Qwen when the harness sends none
 key = false                                    # a cache key per session did not keep calls on one host in our runs
+key_scope = "session"                          # "group": sessions of one model share a cache key, group_size at a time
+group_size = 3
+warmup = false                                 # true: later sessions of a group wait for the leader's first call
 
 [[routes]]                                     # DeepSeek: a host with fp8, then the cheapest, and no other host
 match = "deepseek/"
