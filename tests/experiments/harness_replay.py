@@ -42,7 +42,20 @@ def ledger_numbers(calls: Iterable) -> dict:
         "hit_rate": round(cached / prefill, 4) if prefill else None, "hosts": dict(Counter(c.host or "?" for c in ok)),
         "host_changes": sum(c.host_changed for c in ok), "agents": len({c.system_hash for c in ok if c.system_hash}),
         "failed_calls": [cr.scrub(f"{c.status}: {c.error or '?'}")[:300] for c in calls if c.status >= 400 or c.refused],
+        "unfinished": sum(c.unfinished for c in ok), "stream_ends": dict(Counter(c.stream_end or "-" for c in ok)),
     }
+
+
+CALL_FIELDS = ("status", "stream", "stream_end", "last_event", "host", "input_tokens", "cache_read_tokens", "cache_write_tokens",
+               "output_tokens", "cost_usd", "ttfb_s", "seconds")
+
+
+def call_entries(calls: Iterable) -> list[dict]:
+    """The ledger's calls, one small dict each: when each started (seconds after the first), how it ended and what it said it
+    cost. Only numbers and event names: no prompt, no answer, no header."""
+    calls = list(calls)
+    first = min((c.ts for c in calls), default=0.0)
+    return [{"at_s": round(c.ts - first, 3), **{k: getattr(c, k) for k in CALL_FIELDS}} for c in calls]
 
 
 def harness_env(harness: hs.Harness, ws: Path, home: Path, base_url: str, model: str, effort: Optional[str]) -> dict[str, str]:
@@ -55,8 +68,10 @@ def harness_env(harness: hs.Harness, ws: Path, home: Path, base_url: str, model:
     return env
 
 
-def run(commit: str, harness_name: str, model: str, host: str, effort: Optional[str] = None, timeout: int = cr.TIMEOUT_S) -> dict:
-    """Run ``harness_name`` with ``model`` pinned to ``host`` on ``commit``; the result as a plain dict."""
+def run(commit: str, harness_name: str, model: str, host: str, effort: Optional[str] = None, timeout: int = cr.TIMEOUT_S,
+        keep_calls: bool = False) -> dict:
+    """Run ``harness_name`` with ``model`` pinned to ``host`` on ``commit``; the result as a plain dict. With ``keep_calls``,
+    it also holds every ledger call (``call_entries``) under ``ledger``."""
     from aisdk.core.gateway import read_ledger
 
     harness = hs.HARNESSES[harness_name]
@@ -90,7 +105,8 @@ def run(commit: str, harness_name: str, model: str, host: str, effort: Optional[
         return {"commit": commit, "subject": cr.subject(commit), "harness": harness_name, "wire": harness.wire,
                 "harness_version": harness.version, "model": model, "host": host, "effort": effort, "ended": ended,
                 "seconds": round(seconds, 1), "solved": graded.solved, "grade": asdict(graded), **ledger_numbers(calls),
-                "stdout_tail": cr.scrub(out[-1500:]), "stderr_tail": cr.scrub(err[-1500:])}
+                "stdout_tail": cr.scrub(out[-1500:]), "stderr_tail": cr.scrub(err[-1500:]),
+                **({"ledger": call_entries(calls)} if keep_calls else {})}
     finally:
         for folder in (ws, home, ledger_dir):
             shutil.rmtree(folder, ignore_errors=True)
