@@ -15,6 +15,13 @@ có hộp cát và A2A.
 `AISDK_LIVE=1`). Chưa thử với API Anthropic thật; các test còn lại dùng phản hồi dựng sẵn và một máy chủ MCP giả chạy thật qua
 stdio.
 
+## Báo cáo gateway theo lần chạy
+
+Mỗi dòng sổ của gateway giữ mã băm của phiên (12 ký tự, không bao giờ là mã gốc). `aisdk gateway report --by session` in mỗi lần
+chạy một hàng: số lượt, tổng token prefill, prefill mỗi lượt, phần đọc từ cache, phần chưa cache (`fresh`), token ra, chi phí.
+Báo cáo theo model đổi cột `in` thành `prefill` và thêm cột `fresh`. Phần gateway của CLI chuyển sang `aisdk.cli.gateway`. Thí
+nghiệm [gộp lượt](docs/experiments/gop-luot.md) cho thấy vì sao: lần chạy đắt nhất lại có tỷ lệ cache trúng cao nhất.
+
 ## Dọn dẹp sau lát 11
 
 Các luật kiến trúc thành test trong `tests/arch`: tầng, không vòng import, core không tự làm I/O, không hai hàm trùng thân, trần

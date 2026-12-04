@@ -205,6 +205,13 @@ ANTHROPIC_BASE_URL=http://127.0.0.1:8787 ANTHROPIC_AUTH_TOKEN=gateway claude --m
 aisdk gateway report --config gateway.toml   # chi phí, cache, host theo model
 ```
 
+```bash
+aisdk gateway report --config gateway.toml --by session   # mỗi lần chạy một hàng: tổng prefill, phần chưa cache, chi phí
+```
+
+Cột `prefill` là toàn bộ prompt của mọi lượt cộng lại; `fresh` là phần không đọc từ cache cũng không ghi vào cache, bị tính giá
+đầy đủ. Tỷ lệ cache trúng cao chưa chắc là rẻ: một lần chạy nhiều lượt có thể trúng cache gần hết mà vẫn đắt vì prefill lớn.
+
 `ANTHROPIC_AUTH_TOKEN` chỉ cần có mặt: gateway thay nó bằng khoá thật đọc từ `key_env`. opencode và các công cụ kiểu OpenAI dùng base URL
 `http://127.0.0.1:8787/v1`.
 
