@@ -122,6 +122,7 @@ def test_the_codex_block_points_codex_at_the_gateway_s_responses_endpoint():
     provider = codex["model_providers"][codex["model_provider"]]
     assert provider["base_url"] == "http://127.0.0.1:8787/v1" and provider["wire_api"] == "responses"
     assert provider["env_key"] == "AISDK_GATEWAY_KEY" and codex["model"] == "openai/gpt-6-luna"
+    assert provider["stream_max_retries"] == 20, "flex refuses with empty streams when busy: Codex retries more than its 5"
     gateway = gateway_config_from_dict(tomllib.loads(block("toml", "[[routes]]")))
     assert gateway.listen == "127.0.0.1:8787", "the Codex block points at the gateway the README sets up"
 

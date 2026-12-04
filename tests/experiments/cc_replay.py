@@ -620,13 +620,15 @@ def batch_stats(per_turn: list[dict]) -> dict:
     }
 
 
-def gateway_for(model: str, host: str, effort: Optional[str], ledger: Path):
-    """The AIsdk gateway of one run: the model pinned to ``host``, with ``effort`` as its reasoning effort."""
+def gateway_for(model: str, host: str, effort: Optional[str], ledger: Path, cache: Optional[dict] = None):
+    """The AIsdk gateway of one run: the model pinned to ``host``, with ``effort`` as its reasoning effort, and the gateway's
+    ``cache`` options when given."""
     from aisdk.config_loader import gateway_config_from_dict
     from aisdk.gateway import Gateway
 
     route = {"match": model, "hosts": [host], **({"body": {"reasoning": {"effort": effort}}} if effort else {})}
-    return Gateway(gateway_config_from_dict({"listen": "127.0.0.1:0", "ledger": str(ledger), "routes": [route]}), environ={})
+    config = {"listen": "127.0.0.1:0", "ledger": str(ledger), "routes": [route], **({"cache": cache} if cache else {})}
+    return Gateway(gateway_config_from_dict(config), environ={})
 
 
 def replay(commit: str, label: str, arm: Optional[str] = None, key_label: Optional[str] = None,

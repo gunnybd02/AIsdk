@@ -21,6 +21,7 @@ import cc_replay as cr  # noqa: E402
 
 KEY_ENV = "AISDK_GATEWAY_KEY"  # the variable a harness reads its key from; it holds a placeholder
 CODEX_VERSION = "0.174.0"
+STREAM_RETRIES = 20  # Codex's stream_max_retries for the gateway's provider (its default is 5)
 DSH_VERSION = "0.2.2-rc.5"
 DSH_BUNDLES = ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-headless"]
 
@@ -67,6 +68,9 @@ class Codex(Harness):
             lines.append(f"model_reasoning_effort = {json.dumps(effort)}")
         lines += ["", "[model_providers.aisdk]", 'name = "AIsdk gateway"', f"base_url = {json.dumps(base_url + '/v1')}",
                   f"env_key = {json.dumps(KEY_ENV)}", 'wire_api = "responses"',
+                  # the flex tier refuses calls with an empty stream when it is busy; Codex's default of 5 retries gave up after
+                  # 10 seconds when eight sessions ran at once
+                  f"stream_max_retries = {STREAM_RETRIES}",
                   # the sandbox still holds writes to the workspace; network is let through because the repository's tests start
                   # servers on 127.0.0.1, and without it pytest hangs (the first smoke run)
                   "", "[sandbox_workspace_write]", "network_access = true"]
