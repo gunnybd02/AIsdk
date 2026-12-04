@@ -14,6 +14,7 @@ This is the top of the package, like the CLI: it puts the core's decisions and t
 """
 import json
 import os
+import re
 import threading
 import time
 import urllib.error
@@ -25,6 +26,7 @@ from typing import IO, Callable, Mapping, Optional
 
 from aisdk.contract.gateway import GatewayCall, GatewayConfig
 from aisdk.core import gateway as core
+from aisdk.core import observe
 from aisdk.core.cachegroups import CacheGroups, Placement
 from aisdk.core.cache.capabilities import CacheRules, load_rules
 
@@ -68,6 +70,8 @@ class Gateway:
         self.warmup_wait_s = 60.0  # how long a later session's first call waits for its group's leader
         self._groups_lock = threading.Lock()
         self._warm: dict[str, threading.Event] = {}
+        self._observe_lock = threading.Lock()
+        self.observe_tags = {name: _expand(value, environ) for name, value in config.observe_output.tags.items()}
         self._log = log
         local = urllib.parse.urlparse(config.upstream).hostname in ("127.0.0.1", "localhost", "::1")
         self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({} if local else None))
@@ -207,12 +211,14 @@ class Gateway:
                 cache_read_tokens=seen.cache_read_tokens, cache_write_tokens=seen.cache_write_tokens,
                 output_tokens=seen.output_tokens, cost_usd=seen.cost_usd, ttfb_s=round(state["ttfb"], 3),
                 seconds=round(time.monotonic() - started, 3), marks_added=marks, system_hash=system_hash, agent=agent,
-                session=core.session_key(session), stream_end=state.get("stream_end"),
+                session=core.session_key(session), stream_end=state.get("stream_end"), answer_id=seen.answer_id,
+                tool_calls=tuple(seen.tools.values()),
                 last_event=reader.last_event if state.get("stream_end") else None,
                 error=_error_text(state.get("error_body")) if failed else None,
                 sent_keys=tuple(sorted(sent)) if failed else (),
             )
             self.ledger.add(call)
+            self._observe(call)
             cost = "?" if call.cost_usd is None else f"${call.cost_usd:.6f}"
             moved = f" HOST CHANGED from {call.previous_host}" if call.host_changed else ""
             if call.empty_answer:
@@ -305,9 +311,30 @@ class Gateway:
         with self._groups_lock:
             return self._warm.setdefault(key, threading.Event())
 
+    def _observe(self, call: GatewayCall) -> None:
+        """Write the call's observation records to the sink, when ``observe`` is on. A sink that cannot be written to is said
+        in the log; the call itself goes on."""
+        if not self.config.observe:
+            return
+        lines = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in observe.records(call, self.config.observe_output,
+                                                                                          self.observe_tags))
+        try:
+            with self._observe_lock:
+                sink = Path(self.config.observe_output.sink)
+                sink.parent.mkdir(parents=True, exist_ok=True)
+                with sink.open("a", encoding="utf-8") as out:
+                    out.write(lines)
+        except OSError as e:
+            self._say(f"observe: cannot write {self.config.observe_output.sink}: {e.strerror or e}")
+
     def _say(self, line: str) -> None:
         if self._log:
             self._log(f"[gateway] {line}")
+
+
+def _expand(value: str, environ: Mapping[str, str]) -> str:
+    """A tag's value with each ``${NAME}`` replaced by that variable of the gateway's environment (empty when it is not set)."""
+    return re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", lambda m: environ.get(m.group(1), ""), value)
 
 
 def _error_text(raw: Optional[bytes]) -> Optional[str]:
