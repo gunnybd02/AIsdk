@@ -297,3 +297,56 @@ def test_variant_labels_and_the_variant_needs_model_host_and_out():
     assert cr.variant_label("e9c3961", "low", True) == "e9c3961:low+hints" and cr.variant_label("e9c3961", None, False) == "e9c3961:default"
     with pytest.raises(SystemExit):
         cr.main(["--model", "openai/gpt-6-luna"])
+
+
+# ---------------------------------------------------------------- the batching experiment
+
+
+def tool_event(message_id: str, *blocks: dict) -> str:
+    return json.dumps({"type": "assistant", "message": {"id": message_id, "content": list(blocks)}})
+
+
+def test_a_turn_counts_the_shell_calls_that_ran_pytest():
+    lines = [
+        json.dumps({"type": "stream_event", "event": {"type": "message_start", "message": {"id": "m1"}}}),
+        tool_event("m1", {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "python3 -m pytest -q tests/x.py"}},
+                   {"type": "tool_use", "id": "t2", "name": "Bash", "input": {"command": "ls src"}},
+                   {"type": "tool_use", "id": "t3", "name": "Read", "input": {"file_path": "pytest.ini"}}),
+    ]
+    (turn,) = cr.parse_stream(lines).turns
+    assert turn.tools == ["Bash", "Bash", "Read"] and turn.test_runs == 1
+
+
+@needs_history
+def test_the_task_asks_to_batch_only_with_batch_and_the_label_says_so():
+    plain = cr.task_prompt("5a72aeb")
+    batched = cr.task_prompt("5a72aeb", batch=True)
+    both = cr.task_prompt("5a72aeb", hints=True, batch=True)
+    assert "in one reply" not in plain and batched == plain + cr.BATCH
+    assert both == cr.task_prompt("5a72aeb", hints=True) + cr.BATCH
+    assert cr.variant_label("e9c3961", None, False, batch=True) == "e9c3961:default+batch"
+    assert cr.variant_label("e9c3961", "low", True, True) == "e9c3961:low+hints+batch"
+
+
+def test_batch_stats_count_calls_per_turn_turns_with_several_edits_test_runs_and_the_last_context():
+    per_turn = [
+        {"tools": ["Read", "Read", "Grep"], "prompt": 10000},
+        {"tools": [], "prompt": 12000},
+        {"tools": ["Edit", "Edit", "Write"], "prompt": 15000},
+        {"tools": ["Edit"], "prompt": 16000},
+        {"tools": ["Bash"], "test_runs": 1, "prompt": 18000},
+    ]
+    assert cr.batch_stats(per_turn) == {
+        "tool_calls": 8, "tool_turns": 4, "calls_per_tool_turn": 2.0, "multi_call_turns": 2, "edits": 4, "edit_turns": 2,
+        "multi_edit_turns": 1, "test_runs": 1, "last_prompt": 18000}
+    empty = cr.batch_stats([])
+    assert empty["tool_turns"] == 0 and empty["calls_per_tool_turn"] is None and empty["last_prompt"] == 0
+
+
+def test_the_batching_experiment_runs_two_groups_twice_on_the_same_host():
+    sys.path.insert(0, str(Path(cr.__file__).parent))
+    import batching
+
+    assert sorted(batching.SEQUENCES) == [("batch", 1), ("batch", 2), ("plain", 1), ("plain", 2)]
+    assert batching.HOST == cr.PIN_HOST and batching.OUT == cr.REPO / "docs" / "experiments" / "batching"
+    assert batching.BUDGET_EACH * len(batching.SEQUENCES) <= 0.8

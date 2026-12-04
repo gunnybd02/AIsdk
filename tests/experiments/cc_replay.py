@@ -19,6 +19,8 @@ name looks like a secret; the network proxy adds the OpenRouter key, so the toke
     python3 tests/experiments/cc_replay.py --arms none,key,pin  # the cache proxy experiment; writes docs/experiments/cc-proxy
     python3 tests/experiments/cc_replay.py --model openai/gpt-6-luna --host openai/flex --effort low [--hints] --out DIR
                                                                # another model, through the AIsdk gateway (host, effort)
+    python3 tests/experiments/cc_replay.py --model deepseek/deepseek-v4.1-flash-1017 --host deepinfra/fp8 --batch --out DIR
+                                                               # the task also asks to batch the tool calls it already knows
 
 Arms of the proxy experiment: ``none`` calls OpenRouter directly as before; ``key`` goes through ``cache_proxy`` which adds a
 cache key per run; ``pin`` adds the key and pins one host. Every arm records the host of each call (``provider`` in the stream).
@@ -265,6 +267,7 @@ class Turn:
     tools: list[str] = field(default_factory=list)
     cost: Optional[float] = None  # what OpenRouter charged for this call, from the stream
     host: Optional[str] = None  # the host that answered (``provider`` in ``message_start``)
+    test_runs: int = 0  # shell calls of this turn that ran pytest
 
     @property
     def prompt(self) -> int:
@@ -380,6 +383,8 @@ def parse_stream(lines: Iterable[str]) -> Stream:
                     seen_tool_ids.add(block.get("id"))
                     turn.tools.append(block.get("name", "?"))
                     calls.append(block.get("name", "?"))
+                    command = (block.get("input") or {}).get("command") if block.get("name") == "Bash" else None
+                    turn.test_runs += isinstance(command, str) and "pytest" in command
     return Stream(list(turns.values()), result, calls)
 
 
@@ -509,6 +514,8 @@ class Result:
     model: Optional[str] = None  # another model than the default, run through the gateway
     effort: Optional[str] = None  # the reasoning effort the gateway's route added
     hints: bool = False  # the task named the source files to change
+    batch: bool = False  # the task asked to batch the tool calls the model already knows
+    batching: dict = field(default_factory=dict)  # batch_stats of the run
     gateway_errors: list = field(default_factory=list)  # calls the upstream refused: status and its reason
 
 
@@ -558,12 +565,34 @@ def system_change(before: str, now: str, context: int = 60) -> Optional[dict]:
 
 
 HINTS = "\n\nThe original change edited these files: {files}."
+BATCH = ("\n\nWhen you already know several edits or several files to read, make them in one reply, as several tool "
+         "calls at once, instead of one per reply.")
 
 
-def task_prompt(commit: str, hints: bool = False) -> str:
-    """The task for a commit; with ``hints``, it also names the source files the original change edited (more hand-holding)."""
+def task_prompt(commit: str, hints: bool = False, batch: bool = False) -> str:
+    """The task for a commit; with ``hints``, it also names the source files the original change edited (more hand-holding);
+    with ``batch``, it asks to make the tool calls the model already knows in one reply."""
     prompt = PROMPT.format(tests=", ".join(test_files(commit)), subject=subject(commit))
-    return prompt + HINTS.format(files=", ".join(source_files(commit))) if hints else prompt
+    return prompt + (HINTS.format(files=", ".join(source_files(commit))) if hints else "") + (BATCH if batch else "")
+
+
+def batch_stats(per_turn: list[dict]) -> dict:
+    """How a run batched its tool calls: calls per turn that called a tool, the share of turns that edit and edit more than
+    once, the share of turns that call several tools, the test runs, and the context of the last call."""
+    acting = [t for t in per_turn if t["tools"]]
+    editing = [t for t in acting if any(name in EDIT_TOOLS for name in t["tools"])]
+    edits = sum(name in EDIT_TOOLS for t in per_turn for name in t["tools"])
+    return {
+        "tool_calls": sum(len(t["tools"]) for t in per_turn),
+        "tool_turns": len(acting),
+        "calls_per_tool_turn": round(sum(len(t["tools"]) for t in acting) / len(acting), 3) if acting else None,
+        "multi_call_turns": sum(len(t["tools"]) > 1 for t in acting),
+        "edits": edits,
+        "edit_turns": len(editing),
+        "multi_edit_turns": sum(sum(name in EDIT_TOOLS for name in t["tools"]) > 1 for t in editing),
+        "test_runs": sum(t.get("test_runs", 0) for t in per_turn),
+        "last_prompt": per_turn[-1]["prompt"] if per_turn else 0,
+    }
 
 
 def gateway_for(model: str, host: str, effort: Optional[str], ledger: Path):
@@ -577,7 +606,7 @@ def gateway_for(model: str, host: str, effort: Optional[str], ledger: Path):
 
 def replay(commit: str, label: str, arm: Optional[str] = None, key_label: Optional[str] = None,
            previous_system: Optional[str] = None, model: str = MODEL, effort: Optional[str] = None, hints: bool = False,
-           host: Optional[str] = None) -> tuple[Result, str, str]:
+           host: Optional[str] = None, batch: bool = False) -> tuple[Result, str, str]:
     """One run. Without ``arm`` it is the first experiment (cost from the key as well). With ``arm`` it runs through the proxy
     for ``key`` and ``pin``, and returns the first system prompt the proxy saw, to compare with the next run of the arm."""
     total = oracle(commit)
@@ -587,7 +616,7 @@ def replay(commit: str, label: str, arm: Optional[str] = None, key_label: Option
     try:
         before = run_tests(ws)
         tests = test_files(commit)
-        prompt = task_prompt(commit, hints)
+        prompt = task_prompt(commit, hints, batch)
         base_url = BASE_URL
         if host is not None:
             ledger_dir = Path(tempfile.mkdtemp(prefix="ccr-ledger-"))
@@ -618,7 +647,7 @@ def replay(commit: str, label: str, arm: Optional[str] = None, key_label: Option
             prompt_tokens=stream.prompt_tokens, cache_read_tokens=stream.cache_read,
             output_tokens=sum(t.output for t in stream.turns), hit_rate=None if stream.hit_rate is None else round(stream.hit_rate, 4),
             cold_turns=stream.cold_turns(), looks_before_first_edit=stream.looks_before_first_edit(), tool_counts=stream.tool_counts(),
-            per_turn=[{**asdict(t), "prompt": t.prompt} for t in stream.turns],
+            per_turn=(per_turn := [{**asdict(t), "prompt": t.prompt} for t in stream.turns]),
             baseline_commit_tests_passed=sum(v == "passed" for v in before.of(tests).values()), grade=asdict(graded),
             solved=graded.solved, final_text=str(stream.result.get("result", ""))[:2000],
             arm=arm, hosts=stream.hosts(), host_changes=stream.host_changes(),
@@ -626,6 +655,7 @@ def replay(commit: str, label: str, arm: Optional[str] = None, key_label: Option
             system_hash=records[0]["system_hash"] if records else None,
             system_change=system_change(previous_system, first_system) if previous_system and first_system else None,
             model=model if model != MODEL else None, effort=effort, hints=hints, gateway_errors=[scrub(e)[:600] for e in refused],
+            batch=batch, batching=batch_stats(per_turn),
         )
         return result, patch, first_system
     finally:
@@ -660,6 +690,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--host", help="the OpenRouter host to pin the model to, such as openai/flex")
     parser.add_argument("--effort", help="the reasoning effort the gateway adds: minimal, low, medium or high")
     parser.add_argument("--hints", action="store_true", help="name the source files to change in the task")
+    parser.add_argument("--batch", action="store_true", help="ask the model to batch the tool calls it already knows")
     parser.add_argument("--out", help="the folder for this variant's results.json")
     parser.add_argument("--budget", type=float, default=0.7, help="stop the variant once its calls cost this much")
     args = parser.parse_args(argv)
@@ -671,7 +702,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.model or args.out:
         if not (args.model and args.host and args.out):
             parser.error("a variant needs --model, --host and --out")
-        return run_variant(args.model, args.host, args.effort, args.hints, Path(args.out), args.only, args.budget)
+        return run_variant(args.model, args.host, args.effort, args.hints, Path(args.out), args.only, args.budget, args.batch)
     if not args.run:
         parser.print_help()
         return 2
@@ -716,21 +747,23 @@ def arm_plan(arms: Iterable[str], only: Optional[Iterable[str]] = None) -> list[
     return [(commit, label, arm) for commit, label in runs for arm in arms]
 
 
-def variant_label(commit: str, effort: Optional[str], hints: bool) -> str:
-    return f"{commit}:{effort or 'default'}{'+hints' if hints else ''}"
+def variant_label(commit: str, effort: Optional[str], hints: bool, batch: bool = False) -> str:
+    return f"{commit}:{effort or 'default'}{'+hints' if hints else ''}{'+batch' if batch else ''}"
 
 
 def run_variant(model: str, host: str, effort: Optional[str], hints: bool, out: Path, only: Optional[list[str]] = None,
-                budget: float = 0.7) -> int:
+                budget: float = 0.7, batch: bool = False) -> int:
     """One model, host, effort and level of hints on the eight commits; the cost is what the stream says each call cost."""
-    extra = {"experiment": "model variant", "model": model, "host": host, "effort": effort, "hints": hints, "budget_usd": budget}
+    extra = {"experiment": "model variant", "model": model, "host": host, "effort": effort, "hints": hints, "batch": batch,
+             "budget_usd": budget}
     results: list[Result] = []
     for commit in (only or COMMITS):
         spent = sum(r.calls_cost_usd or 0 for r in results)
         if spent >= budget:
             print(f"budget reached (${spent:.4f}); stopping before {commit}", flush=True)
             break
-        result, _, _ = replay(commit, variant_label(commit, effort, hints), model=model, effort=effort, hints=hints, host=host)
+        result, _, _ = replay(commit, variant_label(commit, effort, hints, batch), model=model, effort=effort, hints=hints, host=host,
+                              batch=batch)
         results.append(result)
         save(results, out, extra)
         print(f"{result.label}: solved={result.solved} {result.grade['commit_tests_passed']}/{result.grade['commit_tests_total']} "
