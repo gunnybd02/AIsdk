@@ -43,6 +43,7 @@ def ledger_numbers(calls: Iterable) -> dict:
         "host_changes": sum(c.host_changed for c in ok), "agents": len({c.system_hash for c in ok if c.system_hash}),
         "failed_calls": [cr.scrub(f"{c.status}: {c.error or '?'}")[:300] for c in calls if c.status >= 400 or c.refused],
         "unfinished": sum(c.unfinished for c in ok), "stream_ends": dict(Counter(c.stream_end or "-" for c in ok)),
+        "empty": sum(c.empty_answer for c in ok),
     }
 
 

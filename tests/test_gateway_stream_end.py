@@ -175,8 +175,8 @@ def test_an_answer_that_is_not_streamed_has_no_stream_end(tmp_path):
 
 
 def call(stream_end=None, session="s1", **kw) -> GatewayCall:
-    return GatewayCall(ts=kw.pop("ts", 1.0), wire="responses", path="/v1/responses", model="openai/x", host="OpenAI", status=200,
-                       stream=stream_end is not None, stream_end=stream_end, session=session, **kw)
+    return GatewayCall(ts=kw.pop("ts", 1.0), wire="responses", path="/v1/responses", model="openai/x", host="OpenAI",
+                       status=kw.pop("status", 200), stream=stream_end is not None, stream_end=stream_end, session=session, **kw)
 
 
 def test_an_old_ledger_line_without_the_new_fields_still_reads():
@@ -203,11 +203,58 @@ def test_the_reports_show_the_unfinished_column_and_say_so_on_the_total_line(tmp
     ledger = tmp_path / "ledger.jsonl"
     ledger.write_text("".join(c.model_dump_json() + "\n" for c in [call("complete", cost_usd=0.001), call("upstream_closed")]))
     by_host = report(ledger)
-    assert by_host[0].split()[-1] == "unfinished" and by_host[1].split()[-1] == "1"
+    assert by_host[0].split()[-2:] == ["unfinished", "empty"] and by_host[1].split()[-2:] == ["1", "0"]
     assert by_host[-1].endswith(", 1 streams cut short (their cost may be missing)")
     by_session = report(ledger, "--by", "session")
-    assert by_session[0].split()[-1] == "unfinished" and by_session[1].split()[-1] == "1"
+    assert by_session[0].split()[-2:] == ["unfinished", "empty"] and by_session[1].split()[-2:] == ["1", "0"]
     assert "1 streams cut short" in by_session[-1]
     assert json.loads("\n".join(report(ledger, "--json")))[0]["unfinished"] == 1
     ledger.write_text(call("complete", cost_usd=0.001).model_dump_json() + "\n")
     assert "cut short" not in report(ledger)[-1], "nothing is said when every stream ended"
+
+
+# ---------------------------------------------------------------- empty answers and the last named event
+
+EMPTY_RESPONSES = ['data: {"type":"response.created","response":{"id":"r1","service_tier":"auto"}}\n', "\n",
+                   'data: {"type":"response.failed","response":{"id":"r1","usage":null}}\n', "\n", "data: [DONE]\n", "\n"]
+
+
+def test_the_last_event_is_the_named_one_before_done():
+    assert reader_after(*FULL, "data: [DONE]\n").last_event == "response.completed"
+    chat = reader_after('data: {"object":"chat.completion.chunk","choices":[{"delta":{},"finish_reason":"stop"}]}\n', "data: [DONE]\n")
+    assert chat.finished and chat.last_event == "chat.completion.chunk"
+    assert reader_after("data: [DONE]\n").last_event == "[DONE]", "only when nothing came before it"
+
+
+def test_an_answer_with_no_token_and_no_cost_is_an_empty_answer_and_a_cut_one_is_not():
+    assert call("complete").empty_answer and call().empty_answer, "streamed or not"
+    assert not call("upstream_closed").empty_answer and not call("harness_closed").empty_answer
+    assert not call("complete", input_tokens=5).empty_answer and not call("complete", cost_usd=0.0).empty_answer
+    assert not call(status=429).empty_answer and not call(refused="budget", status=402).empty_answer
+    (old,) = gw.read_ledger([json.dumps({"ts": 1.0, "wire": "openai", "path": "/v1/chat/completions", "status": 200,
+                                         "input_tokens": 9, "output_tokens": 1, "cost_usd": 0.1})])
+    assert not old.empty_answer
+
+
+def test_the_server_logs_an_empty_answer_and_the_reports_count_it(tmp_path):
+    upstream = Upstream(EMPTY_RESPONSES)
+    ledger = tmp_path / "ledger.jsonl"
+    try:
+        config = gateway_config_from_dict({"listen": "127.0.0.1:0", "upstream": upstream.url, "ledger": str(ledger)})
+        log: list[str] = []
+        with Gateway(config, environ={}, log=log.append) as gateway:
+            raw_post(gateway, STREAM)
+    finally:
+        upstream.close()
+    (line,) = lines_of(ledger)
+    assert (line["stream_end"], line["last_event"], line["host"], line["cost_usd"]) == \
+        ("complete", "response.failed", "tier:auto", None)
+    assert any("empty answer (no token, no cost)" in entry for entry in log)
+    calls = gw.read_ledger(ledger.read_text().splitlines()) + [call("complete", input_tokens=10, cost_usd=0.001, ts=2.0)]
+    assert [(r.empty, r.unpriced) for r in gw.summarize(calls) if r.empty] == [(1, 1)], "an empty answer is among the unpriced"
+    assert sum(r.empty for r in gw.summarize_sessions(calls)) == sum(r.empty for r in gw.summarize_agents(calls)) == 1
+    ledger.write_text("".join(c.model_dump_json() + "\n" for c in calls))
+    by_host = report(ledger)
+    assert by_host[-1].endswith(", 1 empty answers (no token, nothing charged)") and "cut short" not in by_host[-1]
+    assert sum(row["empty"] for row in json.loads("\n".join(report(ledger, "--json")))) == 1
+    assert "1 empty answers" in report(ledger, "--by", "session")[-1]
