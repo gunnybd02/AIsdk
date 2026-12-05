@@ -53,6 +53,8 @@
    "GatewayConfig",
    "GatewayRoute",
    "InstructionsConfig",
+   "KitServer",
+   "KitSkill",
    "McpServerConfig",
    "MemoryConfig",
    "MemoryItem",
@@ -103,6 +105,13 @@
    "ToolReturned",
    "ToolSearchConfig",
    "ToolSpec",
+   "Toolkit",
+   "TransferConfig",
+   "TransferGateway",
+   "TransferInclude",
+   "TransferPlan",
+   "TransferSource",
+   "TransferTarget",
    "Usage",
    "errors",
    "export_schemas",
@@ -394,6 +403,34 @@
     "skills"
    ],
    "required": []
+  },
+  "KitServer": {
+   "hash": "3d52b4ca01e559a7",
+   "properties": [
+    "args",
+    "bearer_env",
+    "command",
+    "env",
+    "env_from",
+    "headers",
+    "name",
+    "transport",
+    "url"
+   ],
+   "required": [
+    "name"
+   ]
+  },
+  "KitSkill": {
+   "hash": "499c6e3a9e982e23",
+   "properties": [
+    "folder",
+    "name"
+   ],
+   "required": [
+    "folder",
+    "name"
+   ]
   },
   "McpServerConfig": {
    "hash": "3f4bd729370247d5",
@@ -1087,6 +1124,81 @@
    ],
    "required": [
     "name"
+   ]
+  },
+  "Toolkit": {
+   "hash": "bc509baa311e0076",
+   "properties": [
+    "instructions",
+    "servers",
+    "skills",
+    "warnings"
+   ],
+   "required": []
+  },
+  "TransferConfig": {
+   "hash": "d1c96e6aa9ddb988",
+   "properties": [
+    "gateway",
+    "include",
+    "source",
+    "target"
+   ],
+   "required": [
+    "target"
+   ]
+  },
+  "TransferGateway": {
+   "hash": "7280039029ca5d59",
+   "properties": [
+    "headers",
+    "key_env",
+    "stream_retries",
+    "url"
+   ],
+   "required": []
+  },
+  "TransferInclude": {
+   "hash": "a9abb6d28c4f05c8",
+   "properties": [
+    "instructions",
+    "mcp",
+    "skills"
+   ],
+   "required": []
+  },
+  "TransferPlan": {
+   "hash": "8c0e25f31b3c50a0",
+   "properties": [
+    "copies",
+    "env",
+    "files",
+    "warnings"
+   ],
+   "required": []
+  },
+  "TransferSource": {
+   "hash": "ee18ff5ceecb32eb",
+   "properties": [
+    "kind",
+    "path"
+   ],
+   "required": []
+  },
+  "TransferTarget": {
+   "hash": "ae8d2abe9e709001",
+   "properties": [
+    "approval",
+    "effort",
+    "harness",
+    "home",
+    "model",
+    "network",
+    "sandbox"
+   ],
+   "required": [
+    "harness",
+    "model"
    ]
   },
   "Usage": {

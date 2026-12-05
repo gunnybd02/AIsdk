@@ -21,6 +21,8 @@ from aisdk.contract.events import (
 from aisdk.contract.durable import PendingApproval, RunCheckpoint, RunStatus
 from aisdk.contract.gateway import GatewayCacheConfig, GatewayCall, GatewayConfig, GatewayRoute
 from aisdk.contract.observe import ObserveOutput, ObserveRecord
+from aisdk.contract.transfer import (KitServer, KitSkill, Toolkit, TransferConfig, TransferGateway, TransferInclude,
+                                     TransferPlan, TransferSource, TransferTarget)
 from aisdk.contract.output import OutputConfig
 from aisdk.contract.subagents import MultiAgentConfig, SubagentConfig
 from aisdk.contract.memory import MemoryItem, Session
@@ -38,6 +40,8 @@ __all__ = [
     "MemoryConfig", "SessionConfig", "ContextCompacted", "MemoryRecalled", "SessionLoaded", "MemoryItem", "Session",
     "DurableConfig", "PendingApproval", "RunCheckpoint", "RunStatus", "RunPaused", "RunResumed", "ResultStop",
     "AnswerTruncated", "ServedByChanged", "GatewayCacheConfig", "GatewayCall", "GatewayConfig", "GatewayRoute", "ObserveOutput", "ObserveRecord",
+    "KitServer", "KitSkill", "Toolkit", "TransferConfig", "TransferGateway", "TransferInclude", "TransferPlan", "TransferSource",
+    "TransferTarget",
     "OutputConfig", "OutputAccepted", "OutputRejected", "MultiAgentConfig", "SubagentConfig", "SubagentStarted",
     "SubagentFinished",
 ]
