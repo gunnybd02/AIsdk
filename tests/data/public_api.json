@@ -358,7 +358,7 @@
    ]
   },
   "GatewayConfig": {
-   "hash": "91cbc2fbc79316f0",
+   "hash": "991008bd0c8c0bb7",
    "properties": [
     "allow_remote",
     "cache",
@@ -559,12 +559,13 @@
    "required": []
   },
   "ObserveOutput": {
-   "hash": "8e0c7790aa09fbdd",
+   "hash": "83842db6c51e9efd",
    "properties": [
     "preset",
     "records",
     "sink",
-    "tags"
+    "tags",
+    "tags_from_headers"
    ],
    "required": []
   },

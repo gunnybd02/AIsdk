@@ -14,7 +14,7 @@ import shutil
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Mapping, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cc_replay as cr  # noqa: E402
@@ -39,9 +39,11 @@ class Harness:
         """Whether its program is on the PATH."""
         return shutil.which(self.program) is not None
 
-    def prepare(self, home: Path, base_url: str, model: str, effort: Optional[str]) -> dict[str, str]:
+    def prepare(self, home: Path, base_url: str, model: str, effort: Optional[str],
+                headers: Optional[Mapping[str, str]] = None) -> dict[str, str]:
         """Write the harness's configuration under ``home`` (its own home folder for this run) and return the variables to
-        add to its environment. ``base_url`` is the gateway's root."""
+        add to its environment. ``base_url`` is the gateway's root; ``headers`` go on every call it makes to the gateway (the
+        run naming itself, for the gateway's observation tags)."""
         raise NotImplementedError
 
     def command(self, task: str, model: str, workspace: Path) -> list[str]:
@@ -50,18 +52,21 @@ class Harness:
 
 
 class ClaudeCode(Harness):
-    def prepare(self, home: Path, base_url: str, model: str, effort: Optional[str]) -> dict[str, str]:
+    def prepare(self, home: Path, base_url: str, model: str, effort: Optional[str],
+                headers: Optional[Mapping[str, str]] = None) -> dict[str, str]:
         return {"CLAUDE_CONFIG_DIR": str(home), "ANTHROPIC_BASE_URL": base_url, "ANTHROPIC_AUTH_TOKEN": cr.PLACEHOLDER,
                 "ANTHROPIC_API_KEY": "", "DISABLE_AUTOUPDATER": "1",
                 # its helper calls (titles, summaries) default to a Claude model: keep every call on the model measured
-                "ANTHROPIC_SMALL_FAST_MODEL": model, "ANTHROPIC_DEFAULT_HAIKU_MODEL": model}
+                "ANTHROPIC_SMALL_FAST_MODEL": model, "ANTHROPIC_DEFAULT_HAIKU_MODEL": model,
+                **({"ANTHROPIC_CUSTOM_HEADERS": "\n".join(f"{k}: {v}" for k, v in headers.items())} if headers else {})}
 
     def command(self, task: str, model: str, workspace: Path) -> list[str]:
         return cr.claude_command(task, cr.MAX_TURNS, model=model)
 
 
 class Codex(Harness):
-    def prepare(self, home: Path, base_url: str, model: str, effort: Optional[str]) -> dict[str, str]:
+    def prepare(self, home: Path, base_url: str, model: str, effort: Optional[str],
+                headers: Optional[Mapping[str, str]] = None) -> dict[str, str]:
         lines = [f"model = {json.dumps(model)}", 'model_provider = "aisdk"', 'approval_policy = "never"',
                  'sandbox_mode = "workspace-write"', "check_for_update_on_startup = false"]
         if effort:
@@ -71,6 +76,8 @@ class Codex(Harness):
                   # the flex tier refuses calls with an empty stream when it is busy; Codex's default of 5 retries gave up after
                   # 10 seconds when eight sessions ran at once
                   f"stream_max_retries = {STREAM_RETRIES}",
+                  *([f"http_headers = {{ {', '.join(f'{json.dumps(k)} = {json.dumps(v)}' for k, v in headers.items())} }}"]
+                    if headers else []),
                   # the sandbox still holds writes to the workspace; network is let through because the repository's tests start
                   # servers on 127.0.0.1, and without it pytest hangs (the first smoke run)
                   "", "[sandbox_workspace_write]", "network_access = true"]
@@ -84,7 +91,8 @@ class Codex(Harness):
 
 
 class DeepSeekHarness(Harness):
-    def prepare(self, home: Path, base_url: str, model: str, effort: Optional[str]) -> dict[str, str]:
+    def prepare(self, home: Path, base_url: str, model: str, effort: Optional[str],
+                headers: Optional[Mapping[str, str]] = None) -> dict[str, str]:
         profile = home / "profiles" / "headless"
         profile.mkdir(parents=True, exist_ok=True)
         (profile / "cordis.yml").write_text("[]\n", encoding="utf-8")
@@ -95,7 +103,8 @@ class DeepSeekHarness(Harness):
                                                      encoding="utf-8")
         default = {"provider": "aisdk", "model": model, **({"reasoningEffort": effort} if effort else {})}
         patch = [{"id": "llm-pi-ai", "config": {"providers": {"aisdk": {
-                     "apiKeyEnv": KEY_ENV, "api": "openai-completions", "baseURL": base_url + "/v1", "models": [{"id": model}]}}}},
+                     "apiKeyEnv": KEY_ENV, "api": "openai-completions", "baseURL": base_url + "/v1", "models": [{"id": model}],
+                     **({"headers": dict(headers)} if headers else {})}}}},
                  {"id": "agent-default-model", "config": default}]
         (profile / "cordis.patch.yml").write_text(json.dumps(patch, indent=2) + "\n", encoding="utf-8")  # JSON is YAML
         return {"DSH_HOME": str(home), KEY_ENV: cr.PLACEHOLDER}

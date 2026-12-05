@@ -15,6 +15,13 @@ có hộp cát và A2A.
 `AISDK_LIVE=1`). Chưa thử với API Anthropic thật; các test còn lại dùng phản hồi dựng sẵn và một máy chủ MCP giả chạy thật qua
 stdio.
 
+## Một gateway cho nhiều lần chạy con
+
+`tags_from_headers` trong `[observe_output]` lấy nhãn của bản ghi quan sát từ header của từng lời gọi (gateway gỡ header trước
+khi gửi lên nhà cung cấp). Mỗi lần chạy con tự xưng `sid` của nó, nên một gateway chung phục vụ được mọi lần chạy con. Codex
+(`http_headers`, `env_http_headers`), dsh (`headers` của provider) và Claude Code (`ANTHROPIC_CUSTOM_HEADERS`) đều gửi được;
+đã thử thật Codex và dsh qua một gateway chung (xem [docs/observe.md](docs/observe.md)).
+
 ## Bản ghi quan sát cho harness và công cụ quy trình
 
 `observe = 1` cho gateway ghi thêm, với mỗi lời gọi model, các bản ghi quan sát vào một tệp JSONL. Dạng bản ghi khai trong

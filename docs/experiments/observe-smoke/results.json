@@ -199,5 +199,103 @@
     }
    }
   }
- ]
+ ],
+ "shared": {
+  "gateways": 1,
+  "ledger_calls": 6,
+  "records": 27,
+  "tags_from_headers": {
+   "sid": "X-AISDLC-SID",
+   "plan": "X-AISDLC-Plan",
+   "service": "X-AISDLC-Service"
+  },
+  "sids_seen": [
+   "shared-codex",
+   "shared-dsh"
+  ],
+  "runs": [
+   {
+    "harness": "codex",
+    "ended": "exit 0",
+    "made_hello": true,
+    "ledger": {
+     "calls": 2,
+     "input_tokens": 20596,
+     "output_tokens": 160,
+     "cache_read_tokens": 10227,
+     "cache_write_tokens": 10363,
+     "cost_usd": 0.000731731,
+     "tool_calls": [
+      "exec"
+     ]
+    },
+    "records": {
+     "pl_usage": 7,
+     "pl_spans": 2,
+     "act_tool_calls": 1
+    },
+    "usage_tokens": {
+     "input": 6,
+     "output": 160,
+     "cache_write": 10363,
+     "cache_read": 10227
+    },
+    "span_cost_usd": 0.000731731,
+    "record_tools": [
+     "exec"
+    ],
+    "sids": [
+     "shared-codex"
+    ],
+    "services": [
+     "codex"
+    ],
+    "plans": [
+     "256"
+    ]
+   },
+   {
+    "harness": "dsh",
+    "ended": "exit 0",
+    "made_hello": true,
+    "ledger": {
+     "calls": 4,
+     "input_tokens": 18151,
+     "output_tokens": 272,
+     "cache_read_tokens": 12032,
+     "cache_write_tokens": 0,
+     "cost_usd": 0.000707854,
+     "tool_calls": [
+      "write",
+      "bash"
+     ]
+    },
+    "records": {
+     "pl_usage": 11,
+     "pl_spans": 4,
+     "act_tool_calls": 2
+    },
+    "usage_tokens": {
+     "input": 6119,
+     "output": 272,
+     "cache_write": 0,
+     "cache_read": 12032
+    },
+    "span_cost_usd": 0.000707854,
+    "record_tools": [
+     "write",
+     "bash"
+    ],
+    "sids": [
+     "shared-dsh"
+    ],
+    "services": [
+     "dsh"
+    ],
+    "plans": [
+     "256"
+    ]
+   }
+  ]
+ }
 }

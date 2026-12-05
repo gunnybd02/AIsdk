@@ -32,6 +32,7 @@ from aisdk.core.cache.capabilities import CacheRules, load_rules
 
 _HOP = {"host", "content-length", "connection", "accept-encoding", "transfer-encoding", "keep-alive", "proxy-connection",
         "authorization", "x-api-key"}
+TAG_CHARS = 200  # the most of a tag a request header may give
 _MODEL_WIRES = ("anthropic", "openai", "responses")
 
 
@@ -72,6 +73,7 @@ class Gateway:
         self._warm: dict[str, threading.Event] = {}
         self._observe_lock = threading.Lock()
         self.observe_tags = {name: _expand(value, environ) for name, value in config.observe_output.tags.items()}
+        self._tag_headers = {header.lower(): name for name, header in config.observe_output.tags_from_headers.items()}
         self._log = log
         local = urllib.parse.urlparse(config.upstream).hostname in ("127.0.0.1", "localhost", "::1")
         self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({} if local else None))
@@ -143,7 +145,7 @@ class Gateway:
     # -------------------------------------------------------------- one request
 
     def _headers(self, incoming: Mapping[str, str]) -> dict[str, str]:
-        headers = {k: v for k, v in incoming.items() if k.lower() not in _HOP}
+        headers = {k: v for k, v in incoming.items() if k.lower() not in _HOP and k.lower() not in self._tag_headers}
         headers["Accept-Encoding"] = "identity"
         lowered = {k.lower(): v for k, v in incoming.items()}
         if self._key:
@@ -170,6 +172,8 @@ class Gateway:
         model = model if isinstance(model, str) else None
         route = core.route_for(model, self.config.routes)
         session = core.session_of(body, dict(handler.headers.items())) if body else None
+        tags = {**self.observe_tags, **{self._tag_headers[k.lower()]: v[:TAG_CHARS] for k, v in handler.headers.items()
+                                        if k.lower() in self._tag_headers}}
         system_hash, agent = self.agents.name(body, wire) if body else (None, None)
         bare_path = urllib.parse.urlparse(path).path
 
@@ -218,7 +222,7 @@ class Gateway:
                 sent_keys=tuple(sorted(sent)) if failed else (),
             )
             self.ledger.add(call)
-            self._observe(call)
+            self._observe(call, tags)
             cost = "?" if call.cost_usd is None else f"${call.cost_usd:.6f}"
             moved = f" HOST CHANGED from {call.previous_host}" if call.host_changed else ""
             if call.empty_answer:
@@ -311,13 +315,13 @@ class Gateway:
         with self._groups_lock:
             return self._warm.setdefault(key, threading.Event())
 
-    def _observe(self, call: GatewayCall) -> None:
+    def _observe(self, call: GatewayCall, tags: Mapping[str, str]) -> None:
         """Write the call's observation records to the sink, when ``observe`` is on. A sink that cannot be written to is said
         in the log; the call itself goes on."""
         if not self.config.observe:
             return
         lines = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in observe.records(call, self.config.observe_output,
-                                                                                          self.observe_tags))
+                                                                                          tags))
         try:
             with self._observe_lock:
                 sink = Path(self.config.observe_output.sink)

@@ -74,18 +74,20 @@ không ghi vào cache. `attrs` của span có `host`, `cost_usd` (tiền thật 
 
 ## AISDLC giao việc cho Codex hoặc dsh
 
-Orchestrator vẫn là Claude Code dưới AISDLC. Khi giao một việc cho Codex (ví dụ GPT-6 Luna) hay dsh (DeepSeek), AISDLC:
+Orchestrator vẫn là Claude Code dưới AISDLC. Khi giao một việc cho Codex (ví dụ GPT-6 Luna) hay dsh (DeepSeek), AISDLC chạy
+**một gateway chung** cho mọi lần chạy con. Mỗi lần chạy con tự xưng tên trên từng lời gọi qua header, nên bản ghi của nó mang
+đúng `sid` của nó.
 
-1. Đặt biến môi trường cho lần chạy, ví dụ `AISDLC_SID` (mã phiên con), `AISDLC_PLAN` và `AISDLC_SERVICE`.
-2. Khởi động một gateway cho lần chạy đó với cấu hình dưới đây
-   ([`examples/observe-aisdlc.toml`](../examples/observe-aisdlc.toml)):
+1. Khởi động gateway một lần ([`examples/observe-aisdlc.toml`](../examples/observe-aisdlc.toml)):
    ```bash
    aisdk gateway serve --config examples/observe-aisdlc.toml
    ```
-3. Chạy harness, trỏ vào gateway. Codex dùng khối `[model_providers.aisdk]`, dsh dùng route `llm-pi-ai`, đều có trong
-   [README](../README.md).
-4. Đọc `sink` và nạp từng hàng vào bảng ghi trong trường `table`. Cách nạp (ghép `sid`, đổi `plan_id` sang số, gom theo lượt)
+2. Với mỗi lần chạy con, cho harness gửi các header nhãn (cấu hình bên dưới), rồi chạy harness, trỏ vào gateway.
+3. Đọc `sink` và nạp từng hàng vào bảng ghi trong trường `table`. Cách nạp (ghép `sid`, đổi `plan_id` sang số, gom theo lượt)
    là của AISDLC.
+
+Cấu hình gateway. `tags_from_headers` lấy nhãn từ header của từng lời gọi, và gateway gỡ các header này trước khi gửi lên nhà
+cung cấp. Lời gọi không có header thì giữ nhãn trong `tags`:
 
 ```toml
 listen = "127.0.0.1:8787"
@@ -97,6 +99,7 @@ observe = 1
 sink = ".aisdk/observe-aisdlc.jsonl"
 preset = "aisdlc"
 tags = { sid = "${AISDLC_SID}", plan = "${AISDLC_PLAN}", service = "${AISDLC_SERVICE}" }
+tags_from_headers = { sid = "X-AISDLC-SID", plan = "X-AISDLC-Plan", service = "X-AISDLC-Service" }
 
 [[routes]]
 match = "gpt-6-luna"
@@ -108,9 +111,35 @@ match = "deepseek/"
 hosts = ["deepinfra/fp8"]
 ```
 
+Codex, trong khối `[model_providers.aisdk]` của README. `env_http_headers` đọc biến môi trường của chính lần chạy; muốn ghi
+giá trị cố định thì dùng `http_headers`:
+
+```toml
+[model_providers.aisdk]
+env_http_headers = { "X-AISDLC-SID" = "AISDLC_SID", "X-AISDLC-Plan" = "AISDLC_PLAN", "X-AISDLC-Service" = "AISDLC_SERVICE" }
+```
+
+dsh, trong route `aisdk` của `llm-pi-ai`. Giá trị cố định, nên mỗi lần chạy con dùng một profile riêng:
+
+```yaml
+- id: llm-pi-ai
+  config:
+    providers:
+      aisdk:
+        headers:
+          X-AISDLC-SID: child-42
+          X-AISDLC-Plan: "256"
+          X-AISDLC-Service: dsh
+```
+
+Claude Code cũng gửi được header, qua biến `ANTHROPIC_CUSTOM_HEADERS` (mỗi dòng một `Tên: giá trị`).
+
+Không dùng header cũng được: chạy mỗi lần chạy con một gateway riêng, với `AISDLC_SID`, `AISDLC_PLAN` và `AISDLC_SERVICE` đặt
+trong môi trường của gateway đó. Khi ấy `tags` đọc các biến này.
+
 ## Giới hạn
 
 - Bản ghi `tool` là công cụ **model yêu cầu**, không phải công cụ harness đã chạy. Một lệnh bị harness chặn vẫn có bản ghi, còn
   việc harness tự làm mà model không yêu cầu thì gateway không thấy.
 - Gateway chỉ thấy lời gọi model. Quyền, plan, commit, verify vẫn chỉ có từ chính harness.
-- Mỗi lần chạy con nên có gateway riêng, hoặc nhãn riêng, để `sid` đúng với lần chạy đó.
+- Header nhãn không được xác thực: gateway chỉ nghe trên máy này, và nhãn chỉ dùng để gắn bản ghi.
