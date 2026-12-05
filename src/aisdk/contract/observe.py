@@ -50,6 +50,10 @@ class ObserveOutput(Frozen):
     sink: str = ".aisdk/observe.jsonl"
     preset: Literal["aisdk", "aisdlc"] = "aisdk"
     tags: dict[str, str] = {}
+    tags_from_headers: dict[str, str] = {}
+    """Tag name -> request header. A call that carries the header gets its value as that tag (cut to 200 characters), in
+    place of the one in ``tags``; the header is taken off before the call goes upstream. One gateway can then serve many
+    runs, each naming itself, as ``{sid = "X-AISDLC-SID"}``."""
     records: tuple[ObserveRecord, ...] = ()
 
     @field_validator("sink")

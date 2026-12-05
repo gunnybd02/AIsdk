@@ -58,12 +58,14 @@ class Upstream:
     def __init__(self):
         upstream = self
         self.stream = True
+        self.headers: list[dict] = []
 
         class Handler(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.0"
 
             def do_POST(self):  # noqa: N802
                 self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                upstream.headers.append({k.lower(): v for k, v in self.headers.items()})
                 wire = next(w for w, p in PATHS.items() if self.path.endswith(p))
                 self.send_response(200)
                 if not upstream.stream:  # a whole answer: the last event's answer, as a body
@@ -107,7 +109,7 @@ def upstream():
     fake.close()
 
 
-def run(upstream, tmp_path, wires=("anthropic", "openai", "responses"), environ=None, **extra):
+def run(upstream, tmp_path, wires=("anthropic", "openai", "responses"), environ=None, headers=None, **extra):
     config = gateway_config_from_dict({"listen": "127.0.0.1:0", "upstream": upstream.url, "ledger": str(tmp_path / "ledger.jsonl"),
                                        **extra})
     log: list[str] = []
@@ -116,7 +118,8 @@ def run(upstream, tmp_path, wires=("anthropic", "openai", "responses"), environ=
             body = {"model": "m/x", "stream": upstream.stream, "max_tokens": 9,
                     **({"input": SECRET} if wire == "responses" else {"messages": [{"role": "user", "content": SECRET}]})}
             request = urllib.request.Request(gateway.base_url + PATHS[wire], data=json.dumps(body).encode(), method="POST",
-                                             headers={"Content-Type": "application/json", "Authorization": "Bearer hdr-secret"})
+                                             headers={"Content-Type": "application/json", "Authorization": "Bearer hdr-secret",
+                                                      **((headers or {}).get(wire, {}))})
             with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=10) as answer:
                 answer.read()
     sink = tmp_path / "observe.jsonl"
@@ -240,3 +243,32 @@ def test_records_are_made_without_a_server():
     rows = observe.records(call, ObserveOutput(preset="aisdlc"), {})
     assert [r["table"] for r in rows] == ["pl_spans", "act_tool_calls"], "no usage row when no token was counted"
     assert rows[0]["status"] == "error" and rows[0]["at"] == 1500 and rows[0]["sid"] is None
+
+
+# ---------------------------------------------------------------- tags from each call's headers
+
+
+def test_tags_from_headers_name_each_call_s_run_and_the_header_does_not_go_upstream(upstream, tmp_path):
+    headers = {"openai": {"X-AISDLC-SID": "child-a", "X-AISDLC-Plan": "9"}, "responses": {"x-aisdlc-sid": "child-b"}}
+    records, _ = run(upstream, tmp_path, ("anthropic", "openai", "responses"), observe=1, headers=headers,
+                     environ={"AISDLC_SID": "from-env"},
+                     **out(tmp_path, preset="aisdlc", tags={"sid": "${AISDLC_SID}", "plan": "1"},
+                           tags_from_headers={"sid": "X-AISDLC-SID", "plan": "X-AISDLC-Plan"}))
+    spans = [r for r in records if r["table"] == "pl_spans"]
+    assert [(s["sid"], s["attrs"]["plan"]) for s in spans] == [("from-env", "1"), ("child-a", "9"), ("child-b", "1")]
+    usage_sids = {(r["message_id"], r["sid"]) for r in records if r["table"] == "pl_usage"}
+    assert usage_sids == {("msg_A1", "from-env"), ("gen-C1", "child-a"), ("resp_R1", "child-b")}, "every row of a call: its run"
+    assert all("x-aisdlc-sid" not in h and "x-aisdlc-plan" not in h for h in upstream.headers), "kept from the upstream"
+
+
+def test_a_long_header_value_is_cut_and_without_the_setting_headers_go_on_as_before(upstream, tmp_path):
+    long = {"responses": {"X-AISDLC-SID": "s" * 500}}
+    records, _ = run(upstream, tmp_path, ("responses",), observe=1, headers=long,
+                     **out(tmp_path, preset="aisdlc", tags_from_headers={"sid": "X-AISDLC-SID"}))
+    assert {len(r["sid"]) for r in records} == {200}
+    upstream.headers.clear()
+    (tmp_path / "observe.jsonl").unlink()
+    records, _ = run(upstream, tmp_path, ("responses",), observe=1, headers={"responses": {"X-AISDLC-SID": "x"}},
+                     **out(tmp_path, preset="aisdlc"))
+    assert upstream.headers[0]["x-aisdlc-sid"] == "x", "no tags_from_headers: the header goes on untouched"
+    assert {r["sid"] for r in records} == {None}
