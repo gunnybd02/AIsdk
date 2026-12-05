@@ -1,0 +1,19 @@
+# Give the DeepSeek harness (dsh) this project's tool kit, pointed at the AIsdk gateway:
+#   aisdk transfer --config examples/transfer-dsh.toml
+# then run `dsh --profile headless ...` with the variables it prints (DSH_HOME points at the run's folder).
+
+[source]
+kind = "claude-code"
+path = ".."
+
+[target]
+harness = "dsh"
+model = "deepseek/deepseek-v4.1-flash-1017"
+
+[include]
+skills = ["*"]
+mcp = ["*"]
+
+[gateway]
+url = "http://127.0.0.1:8787"
+headers = { X-Run-Id = "${RUN_ID}" } # read by dsh from its environment when it starts

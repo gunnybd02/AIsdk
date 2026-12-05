@@ -19,6 +19,7 @@ from aisdk import __version__
 from aisdk.adapters.filememory import FileMemoryStore
 from aisdk.adapters.filerun import FileRunStore
 from aisdk.cli.gateway import add_gateway_commands, run_gateway
+from aisdk.cli.transfer import add_transfer_commands, run_transfer
 from aisdk.config_loader import build_agent, config_from_dict, load_config, open_agent
 from aisdk.contract.config import AgentConfig
 from aisdk.contract.output import OutputConfig
@@ -387,6 +388,7 @@ def build_parser() -> argparse.ArgumentParser:
     forget = memory_commands.add_parser("forget", help="delete a note")
     forget.add_argument("id", help="the id shown by `aisdk memory list`")
     add_gateway_commands(commands)
+    add_transfer_commands(commands)
     return parser
 
 
@@ -407,5 +409,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return _memory(args)
     if args.command == "gateway":
         return run_gateway(args)
+    if args.command == "transfer":
+        return run_transfer(args)
     parser.print_help()
     return 2
