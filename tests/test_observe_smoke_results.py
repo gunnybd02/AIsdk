@@ -45,3 +45,19 @@ def test_the_records_carry_the_child_s_tags_and_the_aisdlc_columns():
 
 def test_no_key_is_kept():
     assert not KEY.search(RAW)
+
+
+def test_one_shared_gateway_kept_each_run_s_records_under_the_sid_its_headers_named():
+    shared = DATA["shared"]
+    assert shared["gateways"] == 1 and shared["tags_from_headers"] == smoke.HEADERS
+    assert shared["sids_seen"] == ["shared-codex", "shared-dsh"], "every record names one of the two runs, none is left without"
+    assert sum(sum(r["records"].values()) for r in shared["runs"]) == shared["records"]
+    assert sum(r["ledger"]["calls"] for r in shared["runs"]) == shared["ledger_calls"]
+    for r in shared["runs"]:
+        ledger = r["ledger"]
+        assert r["ended"] == "exit 0" and r["made_hello"]
+        assert r["sids"] == [f"shared-{r['harness']}"] and r["services"] == [r["harness"]] and r["plans"] == ["256"]
+        assert r["records"]["pl_spans"] == ledger["calls"] and r["record_tools"] == ledger["tool_calls"]
+        fresh = ledger["input_tokens"] - ledger["cache_read_tokens"] - ledger["cache_write_tokens"]
+        assert r["usage_tokens"]["input"] == fresh and r["usage_tokens"]["output"] == ledger["output_tokens"]
+        assert abs(r["span_cost_usd"] - ledger["cost_usd"]) < 1e-9

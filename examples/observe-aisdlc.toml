@@ -1,6 +1,7 @@
-# The AIsdk gateway for one child run that AISDLC hands to Codex or the DeepSeek harness: run
-#   AISDLC_SID=<child session> AISDLC_PLAN=<plan> AISDLC_SERVICE=codex aisdk gateway serve --config examples/observe-aisdlc.toml
-# then point the harness at it. Every model call writes rows for AISDLC's pl_usage, pl_spans and act_tool_calls into the sink;
+# One AIsdk gateway for the child runs that AISDLC hands to Codex or the DeepSeek harness: run
+#   aisdk gateway serve --config examples/observe-aisdlc.toml
+# then point each harness at it, sending X-AISDLC-SID, X-AISDLC-Plan and X-AISDLC-Service on its calls.
+# Every model call writes rows for AISDLC's pl_usage, pl_spans and act_tool_calls into the sink;
 # AISDLC reads them into its own ledger (docs/observe.md).
 
 listen = "127.0.0.1:8787"
@@ -12,7 +13,8 @@ observe = 1                                        # 0 turns the records off
 [observe_output]
 sink = ".aisdk/observe-aisdlc.jsonl"
 preset = "aisdlc"
-tags = { sid = "${AISDLC_SID}", plan = "${AISDLC_PLAN}", service = "${AISDLC_SERVICE}" }
+tags = { sid = "${AISDLC_SID}", plan = "${AISDLC_PLAN}", service = "${AISDLC_SERVICE}" }  # when a call names none
+tags_from_headers = { sid = "X-AISDLC-SID", plan = "X-AISDLC-Plan", service = "X-AISDLC-Service" }  # taken off upstream
 
 [[routes]]                                         # GPT-6 Luna through Codex, on OpenAI's flex tier
 match = "gpt-6-luna"

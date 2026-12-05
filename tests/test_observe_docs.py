@@ -6,6 +6,8 @@ import re
 import tomllib
 from pathlib import Path
 
+import pytest
+
 from test_gateway_observe import Upstream, run
 
 from aisdk.config_loader import gateway_config_from_dict
@@ -13,7 +15,7 @@ from aisdk.config_loader import gateway_config_from_dict
 REPO = Path(__file__).resolve().parents[1]
 GUIDE = (REPO / "docs" / "observe.md").read_text(encoding="utf-8")
 EXAMPLE = REPO / "examples" / "observe-aisdlc.toml"
-BLOCKS = re.findall(r"```toml\n(.*?)```", GUIDE, re.S)
+BLOCKS = [b for b in re.findall(r"```toml\n(.*?)```", GUIDE, re.S) if "observe = 1" in b]  # the gateway's blocks
 
 
 def block(holding: str) -> dict:
@@ -71,3 +73,28 @@ def test_the_index_and_the_changelog_point_at_the_guide():
     changelog = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "](docs/observe.md)" in changelog
     assert changelog.index("## Bản ghi quan sát") < changelog.index("## Khoá cache theo nhóm"), "the newest entry comes first"
+
+
+def test_the_guide_s_harness_blocks_send_the_headers_the_gateway_block_reads():
+    yaml = pytest.importorskip("yaml")
+    reads = set(tomllib.loads(next(b for b in BLOCKS if "tags_from_headers" in b))["observe_output"]["tags_from_headers"].values())
+    codex = tomllib.loads(next(b for b in re.findall(r"```toml\n(.*?)```", GUIDE, re.S) if "env_http_headers" in b))
+    assert set(codex["model_providers"]["aisdk"]["env_http_headers"]) == reads
+    dsh = yaml.safe_load(re.search(r"```yaml\n(.*?)```", GUIDE, re.S).group(1))
+    assert set(dsh[0]["config"]["providers"]["aisdk"]["headers"]) == reads
+    example = tomllib.loads(EXAMPLE.read_text(encoding="utf-8"))
+    assert set(example["observe_output"]["tags_from_headers"].values()) == reads
+
+
+def test_one_gateway_from_the_guide_names_each_call_by_its_headers(tmp_path):
+    config = block("tags_from_headers")
+    headers = {"openai": {"X-AISDLC-SID": "child-a"}, "responses": {"X-AISDLC-SID": "child-b", "X-AISDLC-Service": "codex"}}
+    config = {k: v for k, v in config.items() if k not in ("listen", "upstream", "ledger", "routes")}
+    config["observe_output"] = {**config["observe_output"], "sink": str(tmp_path / "observe.jsonl")}
+    upstream = Upstream()
+    try:
+        records = run(upstream, tmp_path, ("openai", "responses"), headers=headers, **config)[0]
+    finally:
+        upstream.close()
+    assert {r["sid"] for r in records} == {"child-a", "child-b"}
+    assert {r["service"] for r in records if r["table"] == "act_tool_calls" and r["sid"] == "child-b"} == {"codex"}

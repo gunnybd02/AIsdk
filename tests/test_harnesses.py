@@ -94,3 +94,21 @@ def test_the_numbers_count_the_empty_answers_among_the_unpriced():
              call(host="tier:flex", stream=True, stream_end="harness_closed")]
     numbers = hr.ledger_numbers(calls)
     assert (numbers["unpriced"], numbers["empty"], numbers["unfinished"]) == (2, 1, 1), "a cut stream is not an empty answer"
+
+
+def test_each_harness_sends_the_headers_it_is_given_to_the_gateway_and_none_otherwise(tmp_path):
+    named = {"X-AISDLC-SID": "child-1", "X-AISDLC-Plan": "7"}
+    hs.HARNESSES["codex"].prepare(tmp_path / "c", BASE, "m", None, headers=named)
+    provider = tomllib.loads((tmp_path / "c" / "config.toml").read_text())["model_providers"]["aisdk"]
+    assert provider["http_headers"] == named
+    hs.HARNESSES["dsh"].prepare(tmp_path / "d", BASE, "m", None, headers=named)
+    patch = json.loads((tmp_path / "d" / "profiles" / "headless" / "cordis.patch.yml").read_text())
+    assert patch[0]["config"]["providers"]["aisdk"]["headers"] == named
+    env = hs.HARNESSES["claude-code"].prepare(tmp_path / "a", BASE, "m", None, headers=named)
+    assert env["ANTHROPIC_CUSTOM_HEADERS"].splitlines() == ["X-AISDLC-SID: child-1", "X-AISDLC-Plan: 7"]
+    hs.HARNESSES["codex"].prepare(tmp_path / "c2", BASE, "m", None)
+    hs.HARNESSES["dsh"].prepare(tmp_path / "d2", BASE, "m", None)
+    assert "http_headers" not in tomllib.loads((tmp_path / "c2" / "config.toml").read_text())["model_providers"]["aisdk"]
+    assert "headers" not in json.loads((tmp_path / "d2" / "profiles" / "headless" / "cordis.patch.yml").read_text())[0]["config"][
+        "providers"]["aisdk"]
+    assert "ANTHROPIC_CUSTOM_HEADERS" not in hs.HARNESSES["claude-code"].prepare(tmp_path / "a2", BASE, "m", None)
