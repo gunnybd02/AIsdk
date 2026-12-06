@@ -356,10 +356,23 @@ def over_budget(spent_usd: float, max_usd: Optional[float]) -> bool:
 BUDGET_STATUS = 402  # not 429 or 5xx, which harnesses retry: the run should stop and say why
 
 
-def refusal(wire: Wire, spent_usd: float, max_usd: float) -> tuple[int, bytes]:
-    """The error a harness shows when the budget is spent, in the format of its own API."""
-    message = (f"aisdk gateway: the budget of ${max_usd:.2f} is spent (${spent_usd:.4f} so far); raise max_usd in the gateway "
-               "configuration or start a new ledger")
+def spent_by_run(calls: Iterable[GatewayCall]) -> dict[str, float]:
+    """The known cost of each run the calls named."""
+    spent: dict[str, float] = {}
+    for call in calls:
+        if call.run:
+            spent[call.run] = spent.get(call.run, 0.0) + (call.cost_usd or 0.0)
+    return spent
+
+
+def refusal(wire: Wire, spent_usd: float, max_usd: float, run: Optional[str] = None) -> tuple[int, bytes]:
+    """The error a harness shows when the budget is spent (the gateway's, or one run's), in the format of its own API."""
+    if run is not None:
+        message = (f"aisdk gateway: the budget of ${max_usd:.2f} for the run {run!r} is spent (${spent_usd:.4f} so far); "
+                   "raise max_usd_per_run in the gateway configuration or start a new run")
+    else:
+        message = (f"aisdk gateway: the budget of ${max_usd:.2f} is spent (${spent_usd:.4f} so far); raise max_usd in the "
+                   "gateway configuration or start a new ledger")
     if wire == "anthropic":
         body = {"type": "error", "error": {"type": "budget_exceeded", "message": message}}
     else:

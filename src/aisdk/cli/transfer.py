@@ -13,6 +13,7 @@ from aisdk.contract.errors import ConfigError
 
 DEFAULT_TRANSFER = "transfer.toml"
 STAND_IN = "held-by-the-gateway"
+RESULT_SCHEMA = 1  # the version of the --json result's shape (docs/schemas/transfer-result.v1.json)
 
 
 def _shown(env: dict[str, str], key_env: str) -> dict[str, str]:
@@ -34,7 +35,7 @@ def run_transfer(args: argparse.Namespace, out: TextIO = sys.stdout) -> int:
         return 2
     env = _shown(result.env, config.gateway.key_env)
     if args.json:
-        print(json.dumps({"harness": config.target.harness, "home": str(result.home), "env": env, "files": list(result.files),
+        print(json.dumps({"schema": RESULT_SCHEMA, "harness": config.target.harness, "home": str(result.home), "env": env, "files": list(result.files),
                           "warnings": list(result.warnings)}, ensure_ascii=False, indent=2), file=out)
         return 0
     lines = [f"{config.target.harness}: written to {result.home}", "run it with:"]

@@ -22,6 +22,7 @@ from aisdk.contract.errors import ConfigError
 from aisdk.contract.gateway import GatewayConfig
 
 DEFAULT_GATEWAY = "gateway.toml"
+REPORT_SCHEMA = 1  # the version of a --json row's shape (docs/schemas/report-row.v1.json): a change other than an addition is 2
 
 
 def _gateway_config(args: argparse.Namespace) -> GatewayConfig:
@@ -82,7 +83,7 @@ def _unfinished(rows: list) -> str:
 def _as_json(rows: list, **extra: bool) -> str:
     out = []
     for r in rows:
-        item = {**vars(r), "hit_rate": r.hit_rate, "fresh_tokens": r.fresh_tokens}
+        item = {"schema": REPORT_SCHEMA, **vars(r), "hit_rate": r.hit_rate, "fresh_tokens": r.fresh_tokens}
         if isinstance(item.get("models"), set):
             item["models"] = sorted(item["models"])
         out.append({**item, **{k: getattr(r, k) for k in extra}})

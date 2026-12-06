@@ -1,0 +1,265 @@
+{
+  "$id": "https://github.com/gunnybd02/AIsdk/blob/main/docs/schemas/observe-aisdlc.v1.json",
+  "title": "an observation record of the aisdlc preset, version 1",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/pl_usage"
+    },
+    {
+      "$ref": "#/$defs/pl_spans"
+    },
+    {
+      "$ref": "#/$defs/act_tool_calls"
+    }
+  ],
+  "$defs": {
+    "pl_usage": {
+      "description": "one row per kind of token above 0",
+      "type": "object",
+      "properties": {
+        "table": {
+          "const": "pl_usage"
+        },
+        "sid": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "token_type": {
+          "enum": [
+            "input",
+            "output",
+            "cache_write",
+            "cache_read"
+          ]
+        },
+        "tokens": {
+          "type": "integer"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "file": {
+          "const": "aisdk-gateway"
+        },
+        "turn": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "at": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "at",
+        "file",
+        "message_id",
+        "model",
+        "sid",
+        "table",
+        "token_type",
+        "tokens",
+        "turn"
+      ],
+      "additionalProperties": false
+    },
+    "pl_spans": {
+      "description": "one row per model call",
+      "type": "object",
+      "properties": {
+        "table": {
+          "const": "pl_spans"
+        },
+        "uid": {
+          "type": "string"
+        },
+        "sid": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "turn": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "const": "llm"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "error"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ms": {
+          "type": "integer"
+        },
+        "done": {
+          "const": 1
+        },
+        "at": {
+          "type": "integer"
+        },
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "message": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "host": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "cost_usd": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "harness_session": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "agent": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "stream_end": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "plan": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "agent",
+            "cost_usd",
+            "harness_session",
+            "host",
+            "message",
+            "model",
+            "plan",
+            "stream_end"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "at",
+        "attrs",
+        "done",
+        "kind",
+        "ms",
+        "name",
+        "parent",
+        "sid",
+        "status",
+        "table",
+        "turn",
+        "uid"
+      ],
+      "additionalProperties": false
+    },
+    "act_tool_calls": {
+      "description": "one row per tool the model asked for",
+      "type": "object",
+      "properties": {
+        "table": {
+          "const": "act_tool_calls"
+        },
+        "sid": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "agent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tool": {
+          "type": "string"
+        },
+        "service": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "plan_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "uid": {
+          "type": "string"
+        },
+        "at": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "agent",
+        "at",
+        "plan_id",
+        "service",
+        "sid",
+        "table",
+        "tool",
+        "uid"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

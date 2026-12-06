@@ -61,6 +61,11 @@ class GatewayConfig(Frozen):
     key_env: tuple[str, ...] = ("OPENROUTER_API_KEY", "OPENROUTERKEY1")
     ledger: str = ".aisdk/gateway.jsonl"
     max_usd: Optional[float] = Field(default=None, gt=0)
+    max_usd_per_run: Optional[float] = Field(default=None, gt=0)
+    """A budget for each run: the calls that name one run in ``run_header`` share it; a run past it is refused while the
+    others go on. Calls that name no run count only toward ``max_usd``. A call's cost is known once it ends, so the call
+    that crosses the line still runs."""
+    run_header: str = Field(default="X-Run-Id", min_length=1)
     timeout_s: float = Field(default=600.0, gt=0)
     routes: tuple[GatewayRoute, ...] = ()
     cache: GatewayCacheConfig = GatewayCacheConfig()
@@ -131,6 +136,7 @@ class GatewayCall(Frozen):
     stream_end: Optional[Literal["complete", "upstream_closed", "harness_closed", "upstream_error"]] = None
     last_event: Optional[str] = None  # the type of the last event a streamed answer carried (only its name, never its content)
     answer_id: Optional[str] = None  # the id the upstream gave its answer
+    run: Optional[str] = None  # the run the call named in the run header, when runs have their own budget
     tool_calls: tuple[str, ...] = ()  # the names of the tools the model asked for, in order (never their arguments)
 
     @property

@@ -5,15 +5,28 @@ thiết kế của từng lát nằm trong ADR cùng số, xem [mục lục tài
 
 ## Hiện trạng
 
-Bản `0.1.0.dev0`, chưa ổn định. Viết bằng Python từ 3.11. Giấy phép Apache-2.0 ([LICENSE.txt](LICENSE.txt)).
+Bản `0.1.0`. Viết bằng Python từ 3.11. Giấy phép Apache-2.0 ([LICENSE.txt](LICENSE.txt)).
 
-Phủ các bài toán 1, 2, 3, 5, 6, 7, 8, 9, 10, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 27 và 28; làm một phần bài 24 và 25 (đánh dấu
+Trọng tâm là lớp giữa harness và nhà cung cấp model. Gateway hiểu ba kiểu API (Anthropic, Chat, Responses), route theo model và
+ghim host, giữ prompt cache, có trần tiền cho cả gateway và cho từng lần chạy, ghi sổ tiền thật, và xuất bản ghi quan sát theo dạng
+khai trong cấu hình (preset cho AISDLC; nhãn lần chạy qua header). `aisdk transfer` chuyển skills, server MCP và chỉ dẫn của dự án
+sang Codex và dsh. Các đầu ra JSON mà công cụ khác đọc có schema và số phiên bản ([docs/contracts.md](docs/contracts.md)). Cài từ
+GitHub theo tag, hoặc chạy gateway bằng Docker ([docs/quickstart.md](docs/quickstart.md)).
+
+Phần SDK agent phủ các bài toán 1, 2, 3, 5, 6, 7, 8, 9, 10, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 27 và 28; làm một phần bài 24 và 25 (đánh dấu
 không tin cậy và che bí mật bằng mẫu, chưa có kiểm tra đầu vào bằng model), và bài 29 (có model giả, chưa ghi và phát lại). Chưa
 có hộp cát và A2A.
 
 Đã chạy thật với một model qua OpenRouter và với một server MCP của bên thứ ba (các ca trong `tests/live`, chỉ chạy khi
 `AISDK_LIVE=1`). Chưa thử với API Anthropic thật; các test còn lại dùng phản hồi dựng sẵn và một máy chủ MCP giả chạy thật qua
 stdio.
+
+## Bản 0.1.0
+
+Trần tiền cho từng lần chạy (`max_usd_per_run`; lần chạy nêu tên trong header `X-Run-Id`, sổ ghi `run`). Hợp đồng dữ liệu: schema
+v1 cho `aisdk transfer --json`, dòng `aisdk gateway report --json` và hai preset quan sát; hai đầu ra đầu có trường `"schema": 1`.
+Đóng gói: phiên bản 0.1.0, job CI cài vào môi trường sạch, image gateway (`docker/gateway.Dockerfile`, đẩy lên ghcr.io khi có tag).
+Trang [bắt đầu trong 5 phút](docs/quickstart.md); README viết lại quanh gateway, 33 bài toán thành phụ lục của phần SDK agent.
 
 ## Chuyển bộ đồ nghề sang Codex và dsh
 

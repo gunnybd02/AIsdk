@@ -1,0 +1,246 @@
+{
+  "$id": "https://github.com/gunnybd02/AIsdk/blob/main/docs/schemas/report-row.v1.json",
+  "title": "a row of aisdk gateway report --json, version 1",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/host"
+    },
+    {
+      "$ref": "#/$defs/agent"
+    },
+    {
+      "$ref": "#/$defs/session"
+    }
+  ],
+  "$defs": {
+    "host": {
+      "description": "a row of aisdk gateway report --json (by model and host, the default)",
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "calls": {
+          "type": "integer"
+        },
+        "input_tokens": {
+          "type": "integer"
+        },
+        "cache_read_tokens": {
+          "type": "integer"
+        },
+        "cache_write_tokens": {
+          "type": "integer"
+        },
+        "output_tokens": {
+          "type": "integer"
+        },
+        "cost_usd": {
+          "type": "number"
+        },
+        "unfinished": {
+          "type": "integer"
+        },
+        "empty": {
+          "type": "integer"
+        },
+        "hit_rate": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "fresh_tokens": {
+          "type": "integer"
+        },
+        "model": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "unpriced": {
+          "type": "integer"
+        },
+        "host_changes": {
+          "type": "integer"
+        },
+        "refused": {
+          "type": "integer"
+        },
+        "errors": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "cache_read_tokens",
+        "cache_write_tokens",
+        "calls",
+        "cost_usd",
+        "empty",
+        "errors",
+        "fresh_tokens",
+        "hit_rate",
+        "host",
+        "host_changes",
+        "input_tokens",
+        "model",
+        "output_tokens",
+        "refused",
+        "schema",
+        "unfinished",
+        "unpriced"
+      ],
+      "additionalProperties": false
+    },
+    "agent": {
+      "description": "a row of --by agent",
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "calls": {
+          "type": "integer"
+        },
+        "input_tokens": {
+          "type": "integer"
+        },
+        "cache_read_tokens": {
+          "type": "integer"
+        },
+        "cache_write_tokens": {
+          "type": "integer"
+        },
+        "output_tokens": {
+          "type": "integer"
+        },
+        "cost_usd": {
+          "type": "number"
+        },
+        "unfinished": {
+          "type": "integer"
+        },
+        "empty": {
+          "type": "integer"
+        },
+        "hit_rate": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "fresh_tokens": {
+          "type": "integer"
+        },
+        "agent": {
+          "type": "string"
+        },
+        "system_hash": {
+          "type": "string"
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "agent",
+        "cache_read_tokens",
+        "cache_write_tokens",
+        "calls",
+        "cost_usd",
+        "empty",
+        "fresh_tokens",
+        "hit_rate",
+        "input_tokens",
+        "models",
+        "output_tokens",
+        "schema",
+        "system_hash",
+        "unfinished"
+      ],
+      "additionalProperties": false
+    },
+    "session": {
+      "description": "a row of --by session",
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "calls": {
+          "type": "integer"
+        },
+        "input_tokens": {
+          "type": "integer"
+        },
+        "cache_read_tokens": {
+          "type": "integer"
+        },
+        "cache_write_tokens": {
+          "type": "integer"
+        },
+        "output_tokens": {
+          "type": "integer"
+        },
+        "cost_usd": {
+          "type": "number"
+        },
+        "unfinished": {
+          "type": "integer"
+        },
+        "empty": {
+          "type": "integer"
+        },
+        "hit_rate": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "fresh_tokens": {
+          "type": "integer"
+        },
+        "session": {
+          "type": "string"
+        },
+        "started": {
+          "type": "number"
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "prefill_per_call": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "cache_read_tokens",
+        "cache_write_tokens",
+        "calls",
+        "cost_usd",
+        "empty",
+        "fresh_tokens",
+        "hit_rate",
+        "input_tokens",
+        "models",
+        "output_tokens",
+        "prefill_per_call",
+        "schema",
+        "session",
+        "started",
+        "unfinished"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

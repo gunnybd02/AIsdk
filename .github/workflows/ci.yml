@@ -25,6 +25,27 @@ jobs:
       - name: Test
         run: python -m pytest -q
 
+  install:
+    # The package as a user installs it (not editable), in a clean environment: the commands exist and its data is there.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install into a fresh venv
+        run: |
+          python -m venv /tmp/clean
+          /tmp/clean/bin/pip install .
+      - name: The commands and the package data
+        working-directory: /tmp
+        run: |
+          /tmp/clean/bin/aisdk --version
+          /tmp/clean/bin/aisdk gateway serve --help
+          /tmp/clean/bin/aisdk gateway report --help
+          /tmp/clean/bin/aisdk transfer --help
+          /tmp/clean/bin/python -c "from importlib.resources import files; assert (files('aisdk') / 'core/cache/rules.json').is_file()"
+
   pydantic-latest:
     # The newest pydantic, even past the <3 cap: warns early when the contract's base library changes. It never blocks a merge.
     runs-on: ubuntu-latest

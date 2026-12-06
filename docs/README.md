@@ -20,6 +20,8 @@ Mục lục các tài liệu của AIsdk. ADR và báo cáo thí nghiệm không
 
 ## Hướng dẫn
 
+- [Bắt đầu trong 5 phút](quickstart.md): cài, bật gateway, chuyển bộ đồ nghề sang Codex, chạy, xem tiền.
+- [Hợp đồng dữ liệu cho bên tích hợp](contracts.md): các đầu ra JSON công cụ khác được dựa vào, schema và số phiên bản.
 - [Bản ghi quan sát của gateway](observe.md): `observe = 1`, sink, preset `aisdk` và `aisdlc`, tự khai dạng bản ghi trong cấu
   hình; cách AISDLC ghi lại các lần chạy Codex và dsh.
 

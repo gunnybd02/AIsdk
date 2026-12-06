@@ -1,0 +1,18 @@
+# The gateway inside the container (docker/gateway.Dockerfile). It listens on every address of the container, so publish the
+# port to this machine only: docker run -p 127.0.0.1:8787:8787 ...
+listen = "0.0.0.0:8787"
+allow_remote = true                                # needed inside a container; the port is published to 127.0.0.1 only
+upstream = "https://openrouter.ai/api"
+key_env = ["OPENROUTER_API_KEY"]                   # passed with docker run -e OPENROUTER_API_KEY; never written here
+ledger = "/data/gateway.jsonl"                     # the /data folder is mounted from the host, so the ledger survives
+max_usd = 5.0
+# max_usd_per_run = 0.5                            # a budget for each run named by the X-Run-Id header
+
+[[routes]]
+match = "gpt-6-luna"
+hosts = ["openai/flex"]
+body = { reasoning = { effort = "low" } }
+
+[[routes]]
+match = "deepseek/"
+hosts = ["deepinfra/fp8"]

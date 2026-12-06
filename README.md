@@ -1,22 +1,42 @@
 # AIsdk
 
-AIsdk là lớp nằm trong code của từng agent. Nó lo cho một agent chạy đúng, an toàn và quan sát được.
+AIsdk là lớp đứng giữa harness agent (Claude Code, Codex, DeepSeek Harness...) và nhà cung cấp model. Harness trỏ vào gateway
+của AIsdk thay vì gọi thẳng nhà cung cấp. Gateway chọn model và host, giữ prompt cache, chặn khi quá tiền, ghi sổ tiền thật của
+từng lời gọi, và xuất bản ghi quan sát cho công cụ quy trình. Lệnh `aisdk transfer` mang skills, server MCP và chỉ dẫn của một dự
+án sang harness khác. Harness vẫn tự lo phần của nó: công cụ, quyền, vòng lặp.
 
-## SDK và nền tảng
+```
+harness (Claude Code, Codex, dsh) ──► AIsdk gateway ──► OpenRouter ──► host được ghim
+```
 
-| | AIsdk | Nền tảng |
-|---|---|---|
-| Nằm ở đâu | Trong code của từng agent | Ở cấp toàn công ty |
-| Lo việc gì | Một agent chạy đúng, an toàn và quan sát được | Việc chung cho mọi agent, như sổ đăng ký agent và tuân thủ |
+## Làm được gì
 
-Việc nào thuộc nền tảng thì AIsdk không làm.
+| Việc | Ở đâu |
+|---|---|
+| Route theo model, ghim host, thêm trường vào request (ví dụ mức suy luận) | [ADR 0009](docs/adr/0009-gateway.md) |
+| Hiểu cả ba kiểu API: Anthropic Messages, OpenAI Chat, OpenAI Responses | [ADR 0012](docs/adr/0012-lop-giua-harness-provider.md) |
+| Prompt cache theo họ model, khoá cache, khoá nhóm và làm nóng (tuỳ chọn) | [ADR 0008](docs/adr/0008-cache-theo-ho-model.md) |
+| Trần tiền cho cả gateway và cho từng lần chạy (`max_usd`, `max_usd_per_run`) | [bắt đầu nhanh](docs/quickstart.md) |
+| Sổ tiền thật theo host, agent, phiên: `aisdk gateway report` | [ADR 0009](docs/adr/0009-gateway.md) |
+| Bản ghi quan sát theo dạng tự chọn, preset cho AISDLC; nhãn lần chạy qua header | [docs/observe.md](docs/observe.md) |
+| Chuyển skills, MCP, chỉ dẫn sang Codex hay dsh: `aisdk transfer` | [docs/transfer.md](docs/transfer.md) |
+| Hợp đồng dữ liệu JSON có phiên bản cho bên tích hợp | [docs/contracts.md](docs/contracts.md) |
+
+## Cài đặt
+
+```bash
+pip install "git+https://github.com/gunnybd02/AIsdk@v0.1.0"
+```
+
+Hoặc chạy gateway bằng Docker (`docker/gateway.Dockerfile`). Đi từ đầu đến cuối trong 5 phút: [docs/quickstart.md](docs/quickstart.md).
 
 ## Trạng thái
 
-Bản `0.1.0.dev0`, chưa ổn định. Viết bằng Python từ 3.11. Từng lát đã làm gì, bài toán nào đã phủ và đã chạy thật với những gì:
-[CHANGELOG.md](CHANGELOG.md).
+Bản `0.1.0`. Viết bằng Python từ 3.11, giấy phép Apache-2.0. AIsdk còn có phần SDK agent (vòng lặp, công cụ, MCP, bộ nhớ, chạy
+bền), dùng được trong code của một agent; phần đó giữ nguyên nhưng không còn là trọng tâm. Từng lát đã làm gì và đã chạy thật với
+những gì: [CHANGELOG.md](CHANGELOG.md).
 
-## Bắt đầu nhanh
+## Từ mã nguồn: SDK agent và gateway
 
 ```bash
 pip install -e ".[dev]"            # thêm ,otel hoặc ,yaml khi cần
@@ -284,7 +304,7 @@ AISDK_LIVE=1 python -m pytest tests/live/test_agent_loop_search_live.py -q -s   
 
 [Mục lục tài liệu](docs/README.md): các ADR (quyết định thiết kế), báo cáo thí nghiệm có số đo, bản phân tích và các ví dụ chạy được.
 
-## Phạm vi: 33 bài toán
+## Phụ lục: 33 bài toán của phần SDK agent
 
 AIsdk cần giải 33 bài toán, chia thành 8 nhóm. Cột **Mã** giữ nguyên mã tham chiếu của từng bài toán; dấu — là chưa có mã.
 
