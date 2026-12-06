@@ -1,0 +1,80 @@
+{
+ "check": "a Claude Code project's kit transferred to Codex and dsh, used through the gateway",
+ "mark": "SKILL-MARK-7Q",
+ "runs": [
+  {
+   "harness": "codex",
+   "model": "openai/gpt-6-luna",
+   "host": "openai/flex",
+   "ended": "exit 0",
+   "seconds": 22.7,
+   "transfer": {
+    "files": [
+     "AGENTS.md",
+     "config.toml",
+     "skills/answer-format"
+    ],
+    "env": [
+     "AISDK_GATEWAY_KEY",
+     "CODEX_HOME"
+    ],
+    "warnings": []
+   },
+   "project_unchanged": true,
+   "harness_mcp_calls": [
+    "code.outline"
+   ],
+   "gateway_tools": [
+    "exec",
+    "exec"
+   ],
+   "final_has_mark": true,
+   "final_seen": true,
+   "calls": 3,
+   "cost_usd": 0.000830858,
+   "sids": [
+    "transfer-codex"
+   ]
+  },
+  {
+   "harness": "dsh",
+   "model": "deepseek/deepseek-v4.1-flash-1017",
+   "host": "deepinfra/fp8",
+   "ended": "exit 0",
+   "seconds": 24.1,
+   "transfer": {
+    "files": [
+     "profiles/headless/cordis.patch.yml",
+     "profiles/headless/cordis.yml",
+     "profiles/headless/package.json",
+     "profiles/headless/pnpm-workspace.yaml",
+     "skills/answer-format"
+    ],
+    "env": [
+     "AISDK_GATEWAY_KEY",
+     "DSH_HOME"
+    ],
+    "warnings": [
+     "dsh reads the project's CLAUDE.md itself: the instructions are not copied"
+    ]
+   },
+   "project_unchanged": true,
+   "harness_mcp_calls": [
+    "mcp__code__outline",
+    "mcp__code__read"
+   ],
+   "gateway_tools": [
+    "skill",
+    "mcp__code__outline",
+    "mcp__code__read"
+   ],
+   "final_has_mark": true,
+   "final_seen": true,
+   "calls": 4,
+   "cost_usd": 0.00085886,
+   "sids": [
+    "transfer-dsh"
+   ]
+  }
+ ]
+}

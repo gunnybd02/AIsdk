@@ -91,7 +91,8 @@ def test_dsh_gets_a_profile_routed_to_the_gateway_with_one_mcp_row_per_server_an
         "http://127.0.0.1:8787/v1", "openai-completions", "AISDK_GATEWAY_KEY", [{"id": "deepseek/x"}])
     assert route["headers"] == {"X-Run-Id": ("js", "process.env.RUN_ID"), "X-Team": "blue"}
     assert patch[1] == {"id": "agent-default-model", "config": {"provider": "aisdk", "model": "deepseek/x"}}
-    rows = yaml.load((profile / "cordis.yml").read_text(), Loader=Loader)
+    assert yaml.safe_load((profile / "cordis.yml").read_text()) == [], "a profile adds its rows through the patch"
+    rows = patch[2]["insert"]
     assert [r["name"] for r in rows] == ["@deepseek-ai/dsh-mcp-client"] * 2
     code, docs = (r["config"] for r in rows)
     assert (code["serverName"], code["transport"], code["command"], code["args"]) == ("code", "stdio", "python3", ["-I", "server.py", "."])

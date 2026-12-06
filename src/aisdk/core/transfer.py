@@ -7,7 +7,8 @@ Each writer says the version of its harness it was checked with: their configura
   stream retries) and one ``[mcp_servers.<name>]`` per server (variables passed by name with ``env_vars``); skills under
   ``skills/``, read by Codex from its home; the instructions as the home's ``AGENTS.md``.
 - ``dsh`` (checked with the DeepSeek harness 0.2.2-rc.5): a headless profile whose pi-ai route ``aisdk`` is the gateway (Chat
-  wire, the run's headers) and one ``dsh-mcp-client`` row per server; skills under ``skills/``. dsh reads the project's
+  wire, the run's headers) and one ``dsh-mcp-client`` row per server, inserted by the profile's patch; skills under
+  ``skills/``. dsh reads the project's
   ``CLAUDE.md`` itself, so the instructions are not copied.
 """
 import fnmatch
@@ -150,11 +151,14 @@ def write_dsh(kit: Toolkit, config: TransferConfig) -> TransferPlan:
     route = {"apiKeyEnv": gateway.key_env, "api": "openai-completions", "baseURL": gateway.url + "/v1",
              "models": [{"id": target.model}], **({"headers": headers} if headers else {})}
     default = {"provider": "aisdk", "model": target.model, **({"reasoningEffort": target.effort} if target.effort else {})}
-    patch = [{"id": "llm-pi-ai", "config": {"providers": {"aisdk": route}}}, {"id": "agent-default-model", "config": default}]
+    patch: list[dict[str, object]] = [{"id": "llm-pi-ai", "config": {"providers": {"aisdk": route}}},
+                                      {"id": "agent-default-model", "config": default}]
     rows = [_dsh_row(s) for s in kit.servers]
+    if rows:
+        patch.append({"insert": rows})  # a profile adds plugin rows through its patch; its cordis.yml stays empty
     package = {"name": "dsh-profile-headless", "private": True, "dependencies": {}, "dsh": {"profile": {"bundles": list(DSH_BUNDLES)}}}
     profile = "profiles/headless/"
-    files = {profile + "cordis.yml": (_yaml(rows) if rows else "[]") + "\n", profile + "cordis.patch.yml": _yaml(patch) + "\n",
+    files = {profile + "cordis.yml": "[]\n", profile + "cordis.patch.yml": _yaml(patch) + "\n",
              profile + "package.json": json.dumps(package, indent=2) + "\n",
              profile + "pnpm-workspace.yaml": "packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n"}
     notes = (["dsh reads the project's CLAUDE.md itself: the instructions are not copied"] if kit.instructions.strip() else [])
