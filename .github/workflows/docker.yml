@@ -1,0 +1,34 @@
+name: docker
+
+# Builds the gateway image on every pull request that touches it, and pushes it to ghcr.io (private by default) when a
+# version tag v* is pushed. The workflow's own token pushes: no other secret is needed.
+on:
+  pull_request:
+    paths: ["docker/**", "src/**", "pyproject.toml", ".github/workflows/docker.yml"]
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to ghcr.io
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build, and push on a version tag
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/gateway.Dockerfile
+          push: ${{ startsWith(github.ref, 'refs/tags/v') }}
+          tags: ${{ startsWith(github.ref, 'refs/tags/v') && format('ghcr.io/{0}/aisdk-gateway:{1}', github.repository_owner, github.ref_name) || 'aisdk-gateway:check' }}

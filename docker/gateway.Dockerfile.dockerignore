@@ -1,0 +1,8 @@
+# Only what the image needs: the package sources and its metadata.
+**
+!pyproject.toml
+!README.md
+!LICENSE.txt
+!src/**
+**/__pycache__
+**/*.pyc

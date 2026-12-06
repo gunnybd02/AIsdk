@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aisdk"
-version = "0.1.0.dev0"
-description = "A small SDK that sits inside an agent's code and keeps one agent run correct, safe and observable."
+version = "0.1.0"
+description = "A layer between agent harnesses and model providers: pinned hosts, prompt cache, real costs, observation records, tool-kit transfer."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
