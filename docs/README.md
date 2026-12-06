@@ -23,6 +23,9 @@ Mục lục các tài liệu của AIsdk. ADR và báo cáo thí nghiệm không
 - [Bản ghi quan sát của gateway](observe.md): `observe = 1`, sink, preset `aisdk` và `aisdlc`, tự khai dạng bản ghi trong cấu
   hình; cách AISDLC ghi lại các lần chạy Codex và dsh.
 
+- [Chuyển bộ đồ nghề sang harness khác](transfer.md): `aisdk transfer` soạn skills, server MCP và chỉ dẫn của dự án cho Codex
+  hay dsh, trỏ vào gateway, không chép bí mật; thêm harness khác bằng plugin.
+
 ## Thí nghiệm có số đo
 
 - [DeepSeek tự sửa lỗi max_tokens qua AIsdk](experiments/deepseek-max-tokens.md): bốn lần làm, chấm bằng 17 test nghiệm thu, bảng chi phí và bản vá; [đặc tả](specs/max-tokens.md).

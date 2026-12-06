@@ -15,6 +15,13 @@ có hộp cát và A2A.
 `AISDK_LIVE=1`). Chưa thử với API Anthropic thật; các test còn lại dùng phản hồi dựng sẵn và một máy chủ MCP giả chạy thật qua
 stdio.
 
+## Chuyển bộ đồ nghề sang Codex và dsh
+
+Module `transfer` và lệnh `aisdk transfer` đọc bộ đồ nghề của một dự án Claude Code (`.mcp.json`, `.claude/skills`, `CLAUDE.md`)
+và soạn lại cho Codex hoặc dsh, trỏ vào gateway, trong một thư mục riêng của lần chạy. Không chép bí mật (chỉ chuyển bằng tên),
+không ghi vào dự án nguồn hay thư mục cấu hình của người dùng. Harness khác thêm bằng plugin (entry point
+`aisdk.transfer.targets`). Hook và subagent không chuyển được (xem [docs/transfer.md](docs/transfer.md)).
+
 ## Một gateway cho nhiều lần chạy con
 
 `tags_from_headers` trong `[observe_output]` lấy nhãn của bản ghi quan sát từ header của từng lời gọi (gateway gỡ header trước

@@ -253,6 +253,10 @@ Bản ghi quan sát: `observe = 1` cho gateway ghi thêm, với mỗi lời gọ
 `aisdlc` khớp các bảng của AISDLC), để harness hay công cụ quy trình tự lưu. Xem [docs/observe.md](docs/observe.md) và
 [examples/observe-aisdlc.toml](examples/observe-aisdlc.toml).
 
+Chuyển bộ đồ nghề: `aisdk transfer --config transfer.toml` soạn skills, server MCP và `CLAUDE.md` của dự án theo cách Codex
+hay dsh đọc được, trỏ vào gateway, trong thư mục riêng của lần chạy. Xem [docs/transfer.md](docs/transfer.md) và
+[examples/transfer-codex.toml](examples/transfer-codex.toml).
+
 MCP thật và skills thật cho một agent chỉ đọc mã (cấu hình dùng được ngay, chạy từ gốc repo):
 
 ```toml

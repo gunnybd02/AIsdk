@@ -1,0 +1,22 @@
+# Give Codex this project's tool kit (skills, MCP servers, instructions), pointed at the AIsdk gateway:
+#   aisdk transfer --config examples/transfer-codex.toml
+# then run Codex with the variables it prints (CODEX_HOME points at the run's folder). See docs/transfer.md.
+
+[source]
+kind = "claude-code"                 # .mcp.json, .claude/skills and CLAUDE.md of the project
+path = ".."                          # from this file's folder: the project root
+
+[target]
+harness = "codex"
+model = "openai/gpt-6-luna"
+effort = "low"
+# home = "${RUN_DIR}/codex"          # a new temporary folder when not given; never one that holds files
+
+[include]
+skills = ["*"]                       # names, or "*" for all
+mcp = ["*"]
+instructions = true                  # CLAUDE.md becomes the run's AGENTS.md
+
+[gateway]
+url = "http://127.0.0.1:8787"
+headers = { X-Run-Id = "${RUN_ID}" } # read by Codex from the run's environment on every call
