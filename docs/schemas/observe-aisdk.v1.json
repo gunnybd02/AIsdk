@@ -1,0 +1,301 @@
+{
+  "$id": "https://github.com/gunnybd02/AIsdk/blob/main/docs/schemas/observe-aisdk.v1.json",
+  "title": "an observation record of the aisdk preset, version 1",
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "model_call"
+    },
+    "call": {
+      "$ref": "#/$defs/GatewayCall"
+    },
+    "tags": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    }
+  },
+  "required": [
+    "call",
+    "tags",
+    "type"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "GatewayCall": {
+      "additionalProperties": false,
+      "description": "One call that went through the gateway: a line of its ledger. Token counts follow the SDK's usage: ``input_tokens`` is the\nwhole prompt, ``cache_read_tokens`` and ``cache_write_tokens`` are parts of it. ``cost_usd`` is what the upstream charged\n(None when it did not say). ``refused`` names why the gateway answered itself without calling upstream (``budget``).",
+      "properties": {
+        "ts": {
+          "title": "Ts",
+          "type": "number"
+        },
+        "wire": {
+          "enum": [
+            "anthropic",
+            "openai",
+            "responses",
+            "other"
+          ],
+          "title": "Wire",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "route": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Route"
+        },
+        "host": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Host"
+        },
+        "previous_host": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Previous Host"
+        },
+        "status": {
+          "title": "Status",
+          "type": "integer"
+        },
+        "stream": {
+          "default": false,
+          "title": "Stream",
+          "type": "boolean"
+        },
+        "input_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "cache_read_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Cache Read Tokens",
+          "type": "integer"
+        },
+        "cache_write_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Cache Write Tokens",
+          "type": "integer"
+        },
+        "output_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Output Tokens",
+          "type": "integer"
+        },
+        "cost_usd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Usd"
+        },
+        "ttfb_s": {
+          "default": 0.0,
+          "title": "Ttfb S",
+          "type": "number"
+        },
+        "seconds": {
+          "default": 0.0,
+          "title": "Seconds",
+          "type": "number"
+        },
+        "marks_added": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Marks Added",
+          "type": "integer"
+        },
+        "refused": {
+          "anyOf": [
+            {
+              "const": "budget",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Refused"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "sent_keys": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Sent Keys",
+          "type": "array"
+        },
+        "system_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "System Hash"
+        },
+        "agent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agent"
+        },
+        "session": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Session"
+        },
+        "stream_end": {
+          "anyOf": [
+            {
+              "enum": [
+                "complete",
+                "upstream_closed",
+                "harness_closed",
+                "upstream_error"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stream End"
+        },
+        "last_event": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Event"
+        },
+        "answer_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Answer Id"
+        },
+        "run": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run"
+        },
+        "tool_calls": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Tool Calls",
+          "type": "array"
+        }
+      },
+      "required": [
+        "ts",
+        "wire",
+        "path",
+        "status"
+      ],
+      "type": "object"
+    }
+  }
+}

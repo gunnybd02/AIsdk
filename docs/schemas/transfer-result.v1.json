@@ -1,0 +1,43 @@
+{
+  "$id": "https://github.com/gunnybd02/AIsdk/blob/main/docs/schemas/transfer-result.v1.json",
+  "title": "aisdk transfer --json, version 1",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": 1
+    },
+    "harness": {
+      "type": "string"
+    },
+    "home": {
+      "type": "string"
+    },
+    "env": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "env",
+    "files",
+    "harness",
+    "home",
+    "schema",
+    "warnings"
+  ],
+  "additionalProperties": false
+}
