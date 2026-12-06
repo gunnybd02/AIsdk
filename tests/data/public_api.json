@@ -329,7 +329,7 @@
    "required": []
   },
   "GatewayCall": {
-   "hash": "457021627de5dc1d",
+   "hash": "ea977ae5583bde76",
    "properties": [
     "agent",
     "answer_id",
@@ -347,6 +347,7 @@
     "previous_host",
     "refused",
     "route",
+    "run",
     "seconds",
     "sent_keys",
     "session",
@@ -367,7 +368,7 @@
    ]
   },
   "GatewayConfig": {
-   "hash": "991008bd0c8c0bb7",
+   "hash": "8b8817f352bd9379",
    "properties": [
     "allow_remote",
     "cache",
@@ -375,9 +376,11 @@
     "ledger",
     "listen",
     "max_usd",
+    "max_usd_per_run",
     "observe",
     "observe_output",
     "routes",
+    "run_header",
     "timeout_s",
     "upstream"
    ],

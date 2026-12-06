@@ -46,6 +46,7 @@ class Ledger:
         if path.exists():
             self.calls = core.read_ledger(path.read_text(encoding="utf-8").splitlines())
         self.spent = core.spent(self.calls)
+        self.run_spent = core.spent_by_run(self.calls)
 
     def add(self, call: GatewayCall) -> None:
         line = call.model_dump_json() + "\n"
@@ -55,6 +56,8 @@ class Ledger:
                 out.write(line)
             self.calls.append(call)
             self.spent += call.cost_usd or 0.0
+            if call.run:
+                self.run_spent[call.run] = self.run_spent.get(call.run, 0.0) + (call.cost_usd or 0.0)
 
 
 class Gateway:
@@ -74,6 +77,7 @@ class Gateway:
         self._observe_lock = threading.Lock()
         self.observe_tags = {name: _expand(value, environ) for name, value in config.observe_output.tags.items()}
         self._tag_headers = {header.lower(): name for name, header in config.observe_output.tags_from_headers.items()}
+        self._run_header = config.run_header.lower() if config.max_usd_per_run else None  # read only when runs have a budget
         self._log = log
         local = urllib.parse.urlparse(config.upstream).hostname in ("127.0.0.1", "localhost", "::1")
         self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({} if local else None))
@@ -145,7 +149,8 @@ class Gateway:
     # -------------------------------------------------------------- one request
 
     def _headers(self, incoming: Mapping[str, str]) -> dict[str, str]:
-        headers = {k: v for k, v in incoming.items() if k.lower() not in _HOP and k.lower() not in self._tag_headers}
+        headers = {k: v for k, v in incoming.items()
+                   if k.lower() not in _HOP and k.lower() not in self._tag_headers and k.lower() != self._run_header}
         headers["Accept-Encoding"] = "identity"
         lowered = {k.lower(): v for k, v in incoming.items()}
         if self._key:
@@ -177,13 +182,17 @@ class Gateway:
         system_hash, agent = self.agents.name(body, wire) if body else (None, None)
         bare_path = urllib.parse.urlparse(path).path
 
-        if body is not None and core.over_budget(self.ledger.spent, self.config.max_usd):
-            status, message = core.refusal(wire, self.ledger.spent, self.config.max_usd or 0.0)
+        run = next((v[:TAG_CHARS] for k, v in handler.headers.items() if k.lower() == self._run_header), None)
+        run_spent = self.ledger.run_spent.get(run, 0.0) if run else 0.0
+        over_run = run is not None and core.over_budget(run_spent, self.config.max_usd_per_run)
+        if body is not None and (core.over_budget(self.ledger.spent, self.config.max_usd) or over_run):
+            status, message = (core.refusal(wire, run_spent, self.config.max_usd_per_run or 0.0, run) if over_run else
+                               core.refusal(wire, self.ledger.spent, self.config.max_usd or 0.0))
             self.ledger.add(GatewayCall(ts=now, wire=wire, path=bare_path, model=model, route=route.match if route else None,
                                         status=status, stream=bool(body.get("stream")), refused="budget",
                                         seconds=round(time.monotonic() - started, 3), system_hash=system_hash, agent=agent,
-                                        session=core.session_key(session)))
-            self._say(f"refused {model}: budget ${self.config.max_usd:.2f} spent")
+                                        session=core.session_key(session), run=run))
+            self._say(f"refused {model}: budget {'of run ' + repr(run) if over_run else f'${self.config.max_usd:.2f}'} spent")
             _send(handler, status, "application/json", message)
             return
 
@@ -216,7 +225,7 @@ class Gateway:
                 output_tokens=seen.output_tokens, cost_usd=seen.cost_usd, ttfb_s=round(state["ttfb"], 3),
                 seconds=round(time.monotonic() - started, 3), marks_added=marks, system_hash=system_hash, agent=agent,
                 session=core.session_key(session), stream_end=state.get("stream_end"), answer_id=seen.answer_id,
-                tool_calls=tuple(seen.tools.values()),
+                tool_calls=tuple(seen.tools.values()), run=run,
                 last_event=reader.last_event if state.get("stream_end") else None,
                 error=_error_text(state.get("error_body")) if failed else None,
                 sent_keys=tuple(sorted(sent)) if failed else (),

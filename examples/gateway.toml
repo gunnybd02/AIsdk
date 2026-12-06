@@ -8,6 +8,8 @@ upstream = "https://openrouter.ai/api"
 key_env = ["OPENROUTER_API_KEY", "OPENROUTERKEY1"]  # the key is read from these variables, never written here
 ledger = ".aisdk/gateway.jsonl"                # one JSON line per call: host, tokens, cache, real cost
 max_usd = 5.0                                  # once the ledger reaches this, calls are refused (status 402)
+# max_usd_per_run = 0.5                        # a budget for each run, named on its calls by the run header
+# run_header = "X-Run-Id"                      # calls that name no run count only toward max_usd
 
 [cache]
 marks = "auto"                                 # add cache marks for Claude, Gemini, Qwen when the harness sends none
